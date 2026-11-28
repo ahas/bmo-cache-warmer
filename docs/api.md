@@ -358,8 +358,8 @@ depends on it and re-exports it as `schedule`, so `bmo_cache_warmer::schedule` n
 ## The harness plugin
 
 The plugin `bmo-cache-warmer`: the MCP server `bmo-cache-warmer mcp` starts on standard input and
-output, and the skill `plugin/skills/bmo-cache-warmer/SKILL.md`, which tells a harness when and how
-to use it.
+output, and the skill `plugin/skills/bmo-cache-warmer/SKILL.md`, which tells a harness how to use
+it.
 
 - **Its tools** are `warmer_consumers`, `warmer_targets`, `warmer_target_put`, `warmer_target_used`,
   `warmer_subjects` and `warmer_round`, each a thin call of one route through the client. Each input

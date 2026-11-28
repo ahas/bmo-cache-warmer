@@ -1,6 +1,6 @@
 ---
 name: bmo-cache-warmer
-description: Keep a long prompt prefix's provider cache warm between requests with the bmo-cache-warmer MCP server: register the prefix as a target, record each use, and read when it is pinged next. Use when a harness or a service reuses a long cached prompt prefix across requests spaced further apart than the provider keeps its cache, or when asked what the warmer keeps warm and when it pings next.
+description: How the bmo-cache-warmer tools keep a long prompt prefix's provider cache warm between requests: register the prefix as a target, record each use, and read when it is pinged next and what is switched on.
 ---
 
 # bmo-cache-warmer
@@ -10,21 +10,6 @@ warmer is a keepalive scheduler: whoever owns a prefix registers it as a **targe
 records each use, and serves a hook at the URL the consumer registered; before the cache runs out, the warmer
 posts a `target-ping` to that hook, and the consumer sends one cheap request on the prefix to keep it warm. The
 warmer knows no provider and sends nothing itself: it only decides when to ask.
-
-## Starting the server
-
-Register the server with the harness as a stdio MCP server:
-
-```
-bmo-cache-warmer mcp
-```
-
-It reaches the service at the address `--address` or `CACHE_WARMER_ADDRESS` names, else at the `listen` the
-deployed settings name. The service's bearer token goes in `CACHE_WARMER_TOKEN` or `--token`; where neither is
-set, the server reads the file `CACHE_WARMER_TOKEN_FILE` or `--token-file` names, else the settings'
-`token_file`. The settings are the release's `settings.toml`, or the file `--settings` or
-`CACHE_WARMER_SETTINGS` names. It does not start without an address and a token. A wrong token answers every
-tool with a 401 `unauthorized` error.
 
 ## What to do first
 
@@ -57,18 +42,20 @@ screen or the consumer's own service makes those changes.
 A list answers `{"items": [...], "more": boolean}` in id order. Ask the next page with `after` set to the last
 item's `id`; `limit` is 1 to 1000, 100 where absent.
 
-## When a tool answers an error
+## Refusals
 
-A tool error's text is JSON: `status`, `code` and `error`, the service's English sentence. Match on `code`:
+A tool error's text is JSON with `status`, `code` and `error`, the service's English sentence. Match on
+`code`:
 
-- `not-found`: no consumer or target stands at the names given; list the consumers or targets again.
-- `bad-request`: the arguments are not the tool's shape, or a name is empty or over 256 bytes; the sentence
-  names what is wrong.
-- `invalid-clock`: `ttlMs` or `marginMs` is below 0, or `idleMs` or `pingBoundMs` is not above 0.
-- `invalid-kind`: `kind` is not a kebab-case word.
-- `unknown-group`: `groupName` names no group of the consumer.
-
-An error with no `code` means the service could not be reached; check the address and that the service runs.
+| Code | What to do |
+|---|---|
+| `not-found` | No consumer or target has those names. List them again with `warmer_consumers` or `warmer_targets`. |
+| `bad-request` | The arguments are not the tool's shape, or a name is empty or over 256 bytes. Fix what the sentence names and call again. |
+| `invalid-clock` | `ttlMs` or `marginMs` is below 0, or `idleMs` or `pingBoundMs` is not above 0. Fix the value and call again. |
+| `invalid-kind` | `kind` is not a kebab-case word. Fix it and call again. |
+| `unknown-group` | `groupName` names no group of the consumer. Leave it out, or use a group the consumer's own service registered. |
+| `unauthorized` | The server's token is wrong. Report the sentence; do not retry. |
+| no `code` | The service could not be reached. Report the sentence; do not retry in a loop. |
 
 The routes behind each tool are stated in `docs/api.md` and `docs/openapi.json`, whose `x-tools` lists every
 tool's input and output; when a target is due is `docs/warming.md`.
