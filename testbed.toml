@@ -99,3 +99,6 @@ elif test -e "$BMO_BACKUP_SNAPSHOT_DIR/manifest.json"; then
 fi
 '''
 exclude = ["warmer.sqlite", "warmer.sqlite-journal", "warmer.sqlite-wal", "warmer.sqlite-shm"]
+
+# the release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md)
+[artifact]
