@@ -322,6 +322,15 @@ reason of its own:
 | `hook-status` | the hook answered a status other than 200 or 204, a redirect included |
 | `hook-answer` | the hook's body did not read as an answer, or a skipped answer carried no kind word as its code, or a failed one no reason |
 
+## The holder line
+
+The warmer tells every agent when to reach for it in one line of their brains, the `cache-warmer` holder's one lesson
+in `deploy/brain-holder.toml`: a long prompt prefix to keep warm is registered as a target and each use recorded;
+how each tool is called is the `bmo-cache-warmer` skill's, which the agency's tool brief hands with the first call.
+Every deployment declares the line with the brain's `holder declare` once the service is up, and the removal
+withdraws it with `holder withdraw` (the brain's `docs/boundary-api.md`, 「Declarations and holders」); a machine with
+no brain passes both.
+
 ## Codes
 
 | Code | Status | Meaning |
