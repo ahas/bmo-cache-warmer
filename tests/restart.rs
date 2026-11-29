@@ -17,12 +17,20 @@ use axum::{Json, Router};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 const TOKEN: &str = "a-test-token";
+
+/// How long a started service may take to answer its health or exit; a start takes milliseconds, and the
+/// bound is far above one on a loaded machine.
+const STARTUP_BOUND: Duration = Duration::from_secs(60);
+
+/// How often the health is asked while the service starts.
+const HEALTH_POLL: Duration = Duration::from_millis(5);
 
 /// How the stand-in consumer answers the next ping; every ping after it is answered warmed.
 #[derive(Clone, Copy)]
@@ -102,17 +110,37 @@ impl Place {
     format!("http://{}{path}", self.address)
   }
 
-  /// Starts the service and waits, a bounded number of times, for it to answer its health.
+  /// Starts the service and waits until it answers its health or exits, within a bound far above a start
+  /// on a loaded machine; an exit fails with its status and what the service said.
   async fn start(&self) -> Child {
-    let child = service(self.dir.path(), self.address);
-    for _ in 0..400 {
+    let mut child = service(self.dir.path(), self.address);
+    let ready = tokio::time::timeout(STARTUP_BOUND, async {
+      tokio::select! {
+        () = self.healthy() => None,
+        status = child.wait() => Some(status.expect("the service's exit reads")),
+      }
+    });
+    match ready.await.expect("the service neither answered its health nor exited") {
+      None => child,
+      Some(status) => {
+        let mut stderr = String::new();
+        if let Some(mut pipe) = child.stderr.take() {
+          pipe.read_to_string(&mut stderr).await.expect("the service's output reads");
+        }
+        panic!("the service exited before answering its health ({status}): {stderr}");
+      }
+    }
+  }
+
+  /// Returns once the service answers its health.
+  async fn healthy(&self) {
+    loop {
       let health = self.http.get(self.url("/health")).bearer_auth(TOKEN).send().await;
       if health.is_ok_and(|answer| answer.status() == StatusCode::OK) {
-        return child;
+        return;
       }
-      tokio::time::sleep(Duration::from_millis(5)).await;
+      tokio::time::sleep(HEALTH_POLL).await;
     }
-    panic!("the service never answered its health");
   }
 
   async fn put(&self, path: &str, body: Value) {
