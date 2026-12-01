@@ -24,6 +24,8 @@ autotests = false
 [dependencies]
 # The service's routes and its event stream.
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
+# The road a call within one machine travels: the socket beside the port of the address it is given.
+bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
 # The schedule rule, re-exported as `schedule`.
 bmo-cache-warmer-schedule = { path = "schedule" }
 clap = { version = "4.6.7", features = ["derive", "env"] }

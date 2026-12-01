@@ -11,8 +11,9 @@ quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions",
 # Greek a schedule test cuts by character, and the Hangul block the Hangul check names. No other file
 # holds any.
 korean_ledger = "korean-ledger.json"
-# The warmer calls no other unit and serves no screen, so no other repository is a dependency.
-base_libraries = []
+# The warmer names no unit, but its pings reach the services that stand on this machine by the base's
+# road, so bmo-app-transport is its only dependency out of the repository; it serves no screen.
+base_libraries = ["bmo-app-transport"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

@@ -13,6 +13,7 @@ mod openapi;
 mod pass;
 mod policy;
 mod restart;
+mod road;
 mod routes;
 mod service;
 mod snapshot;

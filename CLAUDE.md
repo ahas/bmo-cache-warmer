@@ -18,16 +18,18 @@ These rules hold every change to this repository.
 ## Boundaries
 
 - **It runs on its own.** Building, running and testing the warmer needs no context from another
-  repository: no checkout beside it, and no document, policy file or setting of another service.
+  repository: no document, policy file or setting of another service, and no checkout beside it but the
+  base's transport crate, whose road a call to a service standing on this machine travels.
 - **Only documented APIs.** The warmer meets another service only through a contract that service's
   documents state, and offers others only what `docs/api.md` states.
 - **References run one way.** A consumer depends on the warmer, never the warmer on a consumer. A
   policy value several services share is owned by the lowest of them, and each repository holds only
   what it uses.
-- **The warmer calls no other unit.** Consumers register with it and answer its target-ping hook; it
-  knows no provider, model, account or service of theirs, and no name of a caller stands in its code or
-  documents. Anything that differs per consumer or per kind of target is stated in the consumer's
-  registration, never in a table here.
+- **The warmer calls no unit by name.** Consumers register with it and answer its target-ping hook; the
+  pings to those registered URLs are the only calls it makes, and it knows no provider, model, account
+  or service of theirs, and no name of a caller stands in its code or documents. A hook standing on this
+  machine is reached on the road the base's transport gives its URL. Anything that differs per consumer
+  or per kind of target is stated in the consumer's registration, never in a table here.
 - **It is an upstream.** A harness can take it as its first entry point through its MCP server, with no
   other unit running; its API names nothing only one caller uses. It publishes its client and its
   harness plugin from this repository, both built on the one OpenAPI document `docs/openapi.json`.
@@ -35,9 +37,9 @@ These rules hold every change to this repository.
   `bmo-cache-warmer-schedule` in `schedule/`, which has no dependency of any kind so that another
   repository may take it alone; the service re-exports it as its `schedule` module. The dependency
   check in `tests/` holds that it has none.
-- **Dependencies:** crates from the registry pinned in the manifest, and nothing from another
-  repository, the base libraries included: nothing by path out of the repository and nothing by git.
-  The dependency check in `tests/` holds this.
+- **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
+  the base library `bmo-app-transport`, whose road reaches a same-host service by its socket: nothing
+  else by path out of the repository and nothing by git. The dependency check in `tests/` holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
   member.
 - **No hand-written parser for a general format.** TOML, JSON, command lines and their kin are read by

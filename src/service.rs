@@ -36,7 +36,8 @@ pub async fn serve(
   drain: Duration,
 ) -> io::Result<Ended> {
   let served = async {
-    let ended = axum::serve(listener, router(warmer.clone(), token))
+    // Both roads answer this router: the address configured, and the machine's socket beside its port.
+    let ended = bmo_app_transport::serving(listener, router(warmer.clone(), token))
       .with_graceful_shutdown(warmer.stop().begun())
       .await;
     // Serving that ends of itself stops the rest too, so the drain below still ends.

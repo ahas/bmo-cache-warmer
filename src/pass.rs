@@ -26,7 +26,6 @@ pub struct Warmer {
   store: Store,
   policy: Policy,
   clock: Arc<dyn Clock>,
-  client: reqwest::Client,
   lines: Mutex<HashSet<String>>,
   beat: Beat,
   published: watch::Sender<i64>,
@@ -125,13 +124,6 @@ impl From<Fault> for Heard {
 impl Warmer {
   /// The warmer over an open store, its round's interval read from it.
   pub async fn open(store: Store, policy: Policy, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
-    // A ping goes to the hook URL itself: no proxy from the environment, and a redirect is an answer. No
-    // clock ends a ping; the client's own keep-alive probes tell a hook host that has gone.
-    let client = reqwest::Client::builder()
-      .no_proxy()
-      .redirect(reqwest::redirect::Policy::none())
-      .build()
-      .expect("a plain HTTP client builds");
     let interval_ms = store.round().await?.interval_ms.unwrap_or_else(|| policy.tick_ms());
     let beat = Beat::new(policy.start_delay(), duration(interval_ms));
     let (published, _) = watch::channel(store.next_event_id().await?.saturating_sub(1));
@@ -140,12 +132,25 @@ impl Warmer {
       store,
       policy,
       clock,
-      client,
       lines: Mutex::new(HashSet::new()),
       beat,
       published,
       stop: Stop::new(),
     })
+  }
+
+  /// The client of one hook: a ping goes to the hook URL itself, on the road the base's transport
+  /// gives that URL: the hook's socket where one answers beside its port on this machine, the address
+  /// everywhere else. No proxy is taken from the environment, and a redirect is an answer. No clock
+  /// ends a ping; the client's own keep-alive probes tell a hook host that has gone. Built per ping,
+  /// so a hook that stands after the first ping is taken by its socket on the next one.
+  fn hook_client(hook_url: &str) -> reqwest::Client {
+    bmo_app_transport::apply(
+      reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()),
+      hook_url,
+    )
+    .build()
+    .expect("a plain HTTP client builds")
   }
 
   pub fn store(&self) -> &Store {
@@ -381,7 +386,7 @@ impl Warmer {
   }
 
   async fn call(&self, hook_url: &str, ping: &wire::TargetPing) -> Result<Heard, Fault> {
-    let response = self.client.post(hook_url).json(ping).send().await.map_err(|error| {
+    let response = Self::hook_client(hook_url).post(hook_url).json(ping).send().await.map_err(|error| {
       let error = error.without_url();
       if error.is_connect() {
         Fault::new("hook-unreachable", format!("The hook could not be connected to: {error}."))

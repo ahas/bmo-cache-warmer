@@ -78,9 +78,10 @@ impl WarmerClient {
       .ok()
       .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
       .ok_or_else(|| ClientFailure::Unreached(format!("{address} is not an absolute http URL")))?;
-    // A call waits for its answer however long the service takes, a pass asked for included.
-    let http = reqwest::Client::builder()
-      .no_proxy()
+    // A call waits for its answer however long the service takes, a pass asked for included. The road
+    // is the base's: the service's socket where one answers beside the port of its address on this
+    // machine, the address itself everywhere else; the URL sent does not change with it.
+    let http = bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), address.as_str())
       .build()
       .map_err(|why| ClientFailure::Unreached(why.to_string()))?;
 
