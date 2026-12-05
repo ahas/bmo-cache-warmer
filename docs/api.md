@@ -472,11 +472,17 @@ What a snapshot holds and how it is judged is `docs/store.md`, ã€ŒThe snapshotã€
 - **Its bearer token is the file `token` in the data root.** A deployment makes it once where none
   stands and keeps it across deployments; a caller is given the same token through its own settings.
   A token it makes is `sk-bmo-` followed by 64 random hex digits, so a secret scan finds it by its
-  prefix; a token made without the prefix keeps working, since the token is compared whole. It is
-  rotated by removing the file, running the command of `testbed.toml`'s `make-token` step, which makes a
-  new one, and restarting the unit (`systemctl --user restart bmo-cache-warmer.service`); a deployment of
-  the live commit lays nothing down and so makes none. Each caller given a copy of the old token is then
-  given the new one.
+  prefix; a token made without the prefix keeps working, since the token is compared whole.
+- **The token is rotated by hand,** since a deployment of the live commit lays nothing down and so makes
+  none, and the testbed verbs run no single deployment step:
+  1. Remove the file and make a new one as the `make-token` step of `testbed.toml` does:
+     `rm ~/.local/share/bmo-cache-warmer/data/token && (umask 077 && printf 'sk-bmo-%s' "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" > ~/.local/share/bmo-cache-warmer/data/token)`.
+  2. Restart the unit: `systemctl --user restart bmo-cache-warmer.service`.
+  3. Give the copy the install wrote the new value: the `CACHE_WARMER_TOKEN` line of `env/web-console.env`
+     in the install's data root, `$BMO_DATA_DIR`, `~/.local/share/bmo/data` by default. `install.toml`
+     declares the line, and `bmo install --rotate` does not reach it, as it rotates declared tokens alone:
+     `sed -i "s/^CACHE_WARMER_TOKEN=.*/CACHE_WARMER_TOKEN=$(cat ~/.local/share/bmo-cache-warmer/data/token)/" "${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/web-console.env"`.
+  4. Restart the unit reading that file: `systemctl --user restart bmo-web.service`.
 - **A deployment takes a backup before anything changes,** into
   `~/.local/share/bmo-cache-warmer/backups`, outside the data root. The backup holds a consistent
   snapshot of the store, taken by the live release binary's `snapshot` and held to its manifest by
