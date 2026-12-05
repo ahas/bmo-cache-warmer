@@ -180,6 +180,15 @@ fn step(id: &str) -> String {
   step["command"].as_str().expect("a step's command is a string").to_owned()
 }
 
+/// Whether `token` has the shape a secret scan's `sk-key` finds: `sk-` and at least 20 characters of
+/// letters, digits, `_` and `-`. The repository takes no other unit's crate, so the shape is held here.
+fn found_as_sk_key(token: &str) -> bool {
+  token.strip_prefix("sk-").is_some_and(|rest| {
+    rest.len() >= 20
+      && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+  })
+}
+
 #[test]
 fn the_token_is_made_once_and_kept_across_deployments() {
   let home = tempfile::tempdir().unwrap();
@@ -195,11 +204,31 @@ fn the_token_is_made_once_and_kept_across_deployments() {
   };
 
   let first = make();
-  assert_eq!(first.len(), 64, "{first}");
-  assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()), "{first}");
+  let hex = first.strip_prefix("sk-bmo-").unwrap_or_else(|| panic!("{first} lacks the prefix"));
+  assert_eq!(hex.len(), 64, "{first}");
+  assert!(hex.bytes().all(|byte| byte.is_ascii_hexdigit()), "{first}");
+  assert!(found_as_sk_key(&first), "{first}");
   assert_eq!(make(), first);
   let mode = std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&token).unwrap().permissions());
   assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn a_token_made_before_the_prefix_is_kept() {
+  let home = tempfile::tempdir().unwrap();
+  let token = home.path().join(".local/share/bmo-cache-warmer/data/token");
+  let bare = "a1".repeat(32);
+  fs::create_dir_all(token.parent().unwrap()).unwrap();
+  fs::write(&token, &bare).unwrap();
+
+  let ran = Command::new("sh")
+    .args(["-c", &step("make-token")])
+    .env("HOME", home.path())
+    .output()
+    .unwrap();
+
+  assert!(ran.status.success(), "{}", said(&ran));
+  assert_eq!(fs::read_to_string(&token).unwrap(), bare);
 }
 
 #[tokio::test]

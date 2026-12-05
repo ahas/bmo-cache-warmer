@@ -33,16 +33,20 @@ units = ["deploy/systemd/*.service"]
 health = "~/.local/share/bmo-cache-warmer/deploy/bin/bmo-cache-warmer health"
 
 # The service's bearer token, made once where none stands yet and kept across deployments, so the callers
-# given it keep reaching every route (docs/api.md, "The deployed service").
+# given it keep reaching every route: `sk-bmo-` before 64 random hex digits, written only once all 64 were
+# read (docs/api.md, "The deployed service").
 [[deploy.step]]
 id = "make-token"
 phase = "before-flip"
 command = '''
 set -eu
 token="$HOME/.local/share/bmo-cache-warmer/data/token"
+prefix="sk-bmo-"
 mkdir -p "$(dirname "$token")"
 if [ ! -s "$token" ]; then
-  (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$token")
+  hex="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  [ "${#hex}" -eq 64 ] || { echo "no random bytes were read for the token" >&2; exit 1; }
+  (umask 077 && printf '%s%s' "$prefix" "$hex" > "$token")
 fi
 '''
 

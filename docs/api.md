@@ -471,6 +471,12 @@ What a snapshot holds and how it is judged is `docs/store.md`, ã€ŒThe snapshotã€
   missing, and the backup reads the store there.
 - **Its bearer token is the file `token` in the data root.** A deployment makes it once where none
   stands and keeps it across deployments; a caller is given the same token through its own settings.
+  A token it makes is `sk-bmo-` followed by 64 random hex digits, so a secret scan finds it by its
+  prefix; a token made without the prefix keeps working, since the token is compared whole. It is
+  rotated by removing the file, running the command of `testbed.toml`'s `make-token` step, which makes a
+  new one, and restarting the unit (`systemctl --user restart bmo-cache-warmer.service`); a deployment of
+  the live commit lays nothing down and so makes none. Each caller given a copy of the old token is then
+  given the new one.
 - **A deployment takes a backup before anything changes,** into
   `~/.local/share/bmo-cache-warmer/backups`, outside the data root. The backup holds a consistent
   snapshot of the store, taken by the live release binary's `snapshot` and held to its manifest by
