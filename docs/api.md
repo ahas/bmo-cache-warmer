@@ -475,8 +475,9 @@ What a snapshot holds and how it is judged is `docs/store.md`, ã€ŒThe snapshotã€
   prefix; a token made without the prefix keeps working, since the token is compared whole.
 - **The token is rotated by hand,** since a deployment of the live commit lays nothing down and so makes
   none, and the testbed verbs run no single deployment step:
-  1. Remove the file and make a new one as the `make-token` step of `testbed.toml` does:
-     `rm ~/.local/share/bmo-cache-warmer/data/token && (umask 077 && printf 'sk-bmo-%s' "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" > ~/.local/share/bmo-cache-warmer/data/token)`.
+  1. Make a new one as the `make-token` step of `testbed.toml` does, removing the old file only once
+     64 random hex digits were read:
+     `hex="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" && [ "${#hex}" -eq 64 ] && rm ~/.local/share/bmo-cache-warmer/data/token && (umask 077 && printf 'sk-bmo-%s' "$hex" > ~/.local/share/bmo-cache-warmer/data/token)`.
   2. Restart the unit: `systemctl --user restart bmo-cache-warmer.service`.
   3. Give the copy the install wrote the new value: the `CACHE_WARMER_TOKEN` line of the line file
      `install.toml` declares, under the install's data root. `bmo install --rotate` does not reach it, as it
