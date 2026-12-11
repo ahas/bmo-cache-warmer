@@ -19,6 +19,13 @@ pub struct SettingsFile {
   pub store: Option<PathBuf>,
   /// The file holding the bearer token.
   pub token_file: Option<PathBuf>,
+  /// The account service's address, which the warmer declares its relations to and asks whom a key belongs to;
+  /// none where none is named.
+  pub account_url: Option<String>,
+  /// The file holding the token the account service is asked with.
+  pub account_token_file: Option<PathBuf>,
+  /// The platform's data root, whose `env/identity` folder holds the warmer's key; `BMO_DATA_DIR` where absent.
+  pub platform_data_root: Option<PathBuf>,
 }
 
 impl SettingsFile {

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use bmo_cache_warmer::admission::{Account, Admission};
 use bmo_cache_warmer::client::WarmerClient;
 use bmo_cache_warmer::clock::SystemClock;
 use bmo_cache_warmer::mcp::WarmerServer;
@@ -105,7 +106,7 @@ async fn main() -> ExitCode {
     Some(Command::Snapshot { store, into }) => take(&store, &into).await,
     Some(Command::Verify { from }) => verify(&from).await,
     None => match service_settings(settings) {
-      Ok((listen, store, token_file)) => serve(listen, store, &token_file).await,
+      Ok((listen, store, token_file, account)) => serve(listen, store, &token_file, account).await,
       Err(sentence) => Err(sentence),
     },
   };
@@ -130,10 +131,11 @@ fn token_in(file: &Path) -> Result<String, String> {
   Ok(token.to_owned())
 }
 
-/// The service's three settings, each from the command line or the environment where it names it, else
+/// The service's three settings and the account service its settings name, each from the command line or the environment where it names it, else
 /// from the settings file.
-fn service_settings(settings: Settings) -> Result<(SocketAddr, PathBuf, PathBuf), String> {
+fn service_settings(settings: Settings) -> Result<(SocketAddr, PathBuf, PathBuf, Option<Account>), String> {
   let file = settings.file.read()?;
+  let account = Account::of(&file)?;
   let missing = |what: &str, argument: &str, key: &str| {
     format!("No {what} is given: name it with --{argument}, or as `{key}` in the settings file.")
   };
@@ -146,7 +148,7 @@ fn service_settings(settings: Settings) -> Result<(SocketAddr, PathBuf, PathBuf)
     .token_file
     .or(file.token_file)
     .ok_or_else(|| missing("token file", "token-file", "token_file"))?;
-  Ok((listen, store, token_file))
+  Ok((listen, store, token_file, account))
 }
 
 /// The client a command reaches the service with.
@@ -180,7 +182,12 @@ fn client(reach: Reach) -> Result<WarmerClient, String> {
 
 /// Opens the store, binds the port, starts the ticker and serves the routes until SIGTERM or SIGINT, then
 /// drains within the policy's deadline.
-async fn serve(listen: SocketAddr, store: PathBuf, token_file: &Path) -> Result<(), String> {
+async fn serve(
+  listen: SocketAddr,
+  store: PathBuf,
+  token_file: &Path,
+  account: Option<Account>,
+) -> Result<(), String> {
   if !listen.ip().is_loopback() {
     return Err(format!("The listen address {listen} is not on loopback."));
   }
@@ -197,9 +204,16 @@ async fn serve(listen: SocketAddr, store: PathBuf, token_file: &Path) -> Result<
   let warmer = Warmer::open(opened, policy, Arc::new(SystemClock))
     .await
     .map_err(|error| format!("The store's round does not read. {error}"))?;
+  let warmer = match &account {
+    Some(account) => warmer.with_account(account.clone()),
+    None => warmer,
+  };
+  if let Some(account) = &account {
+    account.declare_in_background(|line| eprintln!("{line}"));
+  }
   let warmer = Arc::new(warmer);
   let drain = warmer.policy().drain();
-  let ended = service::serve(listener, warmer, &token, signals, drain)
+  let ended = service::serve_admitting(listener, warmer, &token, Admission::new(account), signals, drain)
     .await
     .map_err(|error| format!("The service stopped serving: {error}."))?;
 

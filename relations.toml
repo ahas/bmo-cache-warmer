@@ -1,0 +1,75 @@
+# What the warmer's design allows, as relations (bmo-chat's docs/chain.md, 「The relations a unit designs」). The warmer
+# declares them to the account service as it starts, under its own key; docs/api.md, 「Access」 says which route asks
+# which object. A read asks `viewer`, a write `editor`.
+
+# The testbed reads the health after a deployment.
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "cache-warmer/health:root"
+why = "The testbed reads the health of the service it deployed."
+
+# The console's keepalive view reads every consumer's targets, the round and the events, and switches and pauses
+# subjects, the round and a pass.
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "cache-warmer/consumer:*"
+why = "The console lists the consumers, their targets and their subjects for its keepalive view."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "cache-warmer/consumer:*"
+why = "The console switches and pauses a consumer's subjects from its keepalive view."
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "cache-warmer/round:*"
+why = "The console shows the round's switch and its interval."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "cache-warmer/round:*"
+why = "The console stops and starts the round and changes its interval."
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "cache-warmer/event:*"
+why = "The console follows the events of the warmer's changes."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "cache-warmer/pass:*"
+why = "The console runs a pass now on a person's request."
+
+# Agency's processes: the harness plugin's tools list the consumers and register and use targets under any consumer, and
+# agency's keepalive registers its own consumer.
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "cache-warmer/consumer:*"
+why = "The harness plugin lists the consumers, their targets and their subjects."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "cache-warmer/consumer:*"
+why = "The harness plugin registers targets and records their uses, and agency's keepalive registers its own consumer."
+
+# A service that keeps prompt-cache prefixes warm registers itself as a consumer and so becomes the owner of its
+# consumer, which no other unit but a holder of the whole kind may change.
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "cache-warmer/registry:*"
+why = "The receiver registers itself as a consumer, with the hook the warmer pings, and owns that consumer from then on."
+
+# no relation: the warmer's pings to a consumer's hook are granted by the consumer's own declaration, the warmer's key as the bearer of each ping.
+# no relation: the bmo-cache-warmer verbs, the MCP server and the health command read the token file of the settings, a file only the account that runs the service reads; no call between two principals of the account service.
+# no relation: a consumer registered before its owner was written has no owner until its unit registers it again; a holder of the whole kind may still change it.
+# no relation: the warmer's standing line in every agent's brain is declared by the brain's holder verb at deploy, the brain's own.

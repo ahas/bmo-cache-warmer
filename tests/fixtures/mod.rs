@@ -1,6 +1,8 @@
 //! What the store's, the pass's, the routes' and the stop's tests share: a store in a scratch directory, a
 //! clock the test moves, a registration to vary, and a wait for a port to close.
 
+pub mod account;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

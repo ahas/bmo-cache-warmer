@@ -93,6 +93,7 @@ fn a_deployment_writes_the_preferred_settings_where_none_stand_and_keeps_those_t
       listen: Some(PREFERRED.parse().unwrap()),
       store: Some(data_root.join("warmer.sqlite")),
       token_file: Some(data_root.join("token")),
+      ..SettingsFile::default()
     }
   );
   assert_eq!(fs::read_link(release.join("settings.toml")).unwrap(), data_root.join("settings.toml"));
@@ -124,6 +125,8 @@ fn the_install_writes_the_settings_with_the_port_it_chose_and_the_deployments_st
     .as_str()
     .expect("its text is a string")
     .replace("{{port.cache-warmer.server}}", "9123")
+    .replace("{{value.web.address}}", "http://127.0.0.1:1")
+    .replace("{{data_root}}", "/platform")
     .replace("{{prefix}}", "/prefix");
   let filled: SettingsFile = toml::from_str(&filled).expect("the filled text is the warmer's settings");
   assert_eq!(
@@ -132,6 +135,9 @@ fn the_install_writes_the_settings_with_the_port_it_chose_and_the_deployments_st
       listen: Some("127.0.0.1:9123".parse().unwrap()),
       store: Some(Path::new("/prefix").join(under_prefix).join("warmer.sqlite")),
       token_file: Some(Path::new("/prefix").join(under_prefix).join("token")),
+      account_url: Some("http://127.0.0.1:1".to_owned()),
+      account_token_file: Some(Path::new("/platform/env/web.token").to_path_buf()),
+      platform_data_root: Some(Path::new("/platform").to_path_buf()),
     }
   );
   let ports = install["port"].as_array().expect("[[port]] is a list");

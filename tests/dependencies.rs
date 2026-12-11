@@ -1,6 +1,6 @@
 //! Dependencies: no path out of the repository and no other unit's crate but the base's transport
-//! crate, and nothing by git. The warmer names no unit, but its pings reach same-host services by that
-//! crate's road. The schedule crate has no dependency at all, so a consumer that takes it builds the
+//! crate and the account service's client, and nothing by git. The warmer names no unit, but its pings reach
+//! same-host services by the transport crate's road. The schedule crate has no dependency at all, so a consumer that takes it builds the
 //! rule alone.
 
 use crate::support;
@@ -10,11 +10,15 @@ use std::path::{Component, Path, PathBuf};
 use support::{ROOT, files_under, manifest, shown};
 use toml::{Table, Value};
 
-/// The crates of other units this repository may depend on: the base's transport crate alone.
-const BASE_LIBRARIES: [&str; 1] = ["bmo-app-transport"];
+/// The crates of other units this repository may depend on: the base's transport crate and the account
+/// service's client.
+const BASE_LIBRARIES: [&str; 2] = ["bmo-app-transport", "bmo-chain"];
 
 /// The packages taken from a checkout beside this repository's, each by the path it is taken from.
-const FROM_CHECKOUTS: [(&str, &str); 1] = [("bmo-app-transport", "../../base/app-sdk/crates/transport")];
+const FROM_CHECKOUTS: [(&str, &str); 2] = [
+  ("bmo-app-transport", "../../base/app-sdk/crates/transport"),
+  ("bmo-chain", "../../base/chat/chain"),
+];
 
 /// Where a package is taken from where it is taken from its checkout.
 fn checkout_path(name: &str) -> Option<&'static str> {

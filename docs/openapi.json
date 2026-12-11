@@ -69,7 +69,9 @@
         },
         "x-codes": [
           "unauthorized",
-          "failed"
+          "forbidden",
+          "failed",
+          "not-ready"
         ]
       }
     },
@@ -103,9 +105,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "gone",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -177,8 +181,10 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -247,9 +253,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "invalid-url",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -308,9 +316,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -359,10 +369,12 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
           "conflict",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -410,8 +422,10 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -506,12 +520,14 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
           "invalid-clock",
           "invalid-kind",
           "unknown-group",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -560,9 +576,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -610,9 +628,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -670,9 +690,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -740,10 +762,12 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "not-found",
           "invalid-clock",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "parameters": [
           {
@@ -801,7 +825,9 @@
         },
         "x-codes": [
           "unauthorized",
-          "failed"
+          "forbidden",
+          "failed",
+          "not-ready"
         ]
       },
       "patch": {
@@ -827,9 +853,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "invalid-clock",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "requestBody": {
           "required": true,
@@ -867,9 +895,11 @@
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "bad-request",
           "invalid-clock",
-          "failed"
+          "failed",
+          "not-ready"
         ],
         "requestBody": {
           "required": true,
@@ -1767,7 +1797,7 @@
     },
     "responses": {
       "Error": {
-        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or a name in the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the names the path gives\n- `conflict` (409): a target still names the group\n- `gone` (410): the events past the cursor asked for are no longer kept\n- `invalid-url` (422): the hook URL does not parse or is not http\n- `invalid-clock` (422): a span or a time is out of its range\n- `invalid-kind` (422): the kind is not a kind word\n- `unknown-group` (422): the registration names no group of the consumer\n- `failed` (500): the store could not be read or written",
+        "description": "A failure, in the common error shape. The codes:\n- `bad-request` (400): the body, the query or a name in the path is not the shape the route takes\n- `unauthorized` (401): the bearer token is missing or wrong\n- `forbidden` (403): the key is no unit's the account service knows, or its unit holds no relation to the route\n- `no-route` (404): no route answers this method and path\n- `not-found` (404): nothing stands at the names the path gives\n- `conflict` (409): a target still names the group\n- `gone` (410): the events past the cursor asked for are no longer kept\n- `invalid-url` (422): the hook URL does not parse or is not http\n- `invalid-clock` (422): a span or a time is out of its range\n- `invalid-kind` (422): the kind is not a kind word\n- `unknown-group` (422): the registration names no group of the consumer\n- `failed` (500): the store could not be read or written\n- `not-ready` (503): the account service did not answer, so a key could not be checked",
         "content": {
           "application/json": {
             "schema": {

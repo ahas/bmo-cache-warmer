@@ -20,8 +20,9 @@ These rules hold every change to this repository.
   policy value several services share is owned by the lowest of them, and each repository holds only
   what it uses.
 - **The warmer calls no unit by name.** Consumers register with it and answer its target-ping hook; the
-  pings to those registered URLs are the only calls it makes, and it knows no provider, model, account
-  or service of theirs, and no name of a caller stands in its code or documents. A hook standing on this
+  pings to those registered URLs and its calls to the account service are the only calls it makes, and it
+  knows no provider, model, account or service of theirs, and no name of a caller stands in its code or
+  documents; only `relations.toml` names the units its design lets call it. A hook standing on this
   machine is reached on the road the base's transport gives its URL. Anything that differs per consumer
   or per kind of target is stated in the consumer's registration, never in a table here.
 - **It is an upstream.** A harness can take it as its first entry point through its MCP server, with no
@@ -32,7 +33,8 @@ These rules hold every change to this repository.
   repository may take it alone; the service re-exports it as its `schedule` module. The dependency
   check in `tests/` holds that it has none.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
-  the base library `bmo-app-transport`, whose road reaches a same-host service by its socket: nothing
+  the base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and
+  `bmo-chain`, the account service's client: nothing
   else by path out of the repository and nothing by git. The dependency check in `tests/` holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
   member.

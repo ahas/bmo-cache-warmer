@@ -3,12 +3,12 @@
 
 mod refusal;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Query, RawPathParams, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -18,6 +18,7 @@ use axum::{Json, Router};
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
 
+use crate::admission::{Admission, Denial, need_of};
 use crate::pass::Warmer;
 use crate::schedule::Clocks;
 use crate::store::{Paging, Pause, Registration, RoundChange, StoreError, StoredEvent, SubjectChange};
@@ -33,11 +34,19 @@ use refusal::{Body, Names, Narrowed, checked_name};
 /// How often the stream says it is still there.
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 
-/// What every route stands on: the warmer and the token every request carries.
+/// What every route stands on: the warmer, the token a request may carry and what admits a key.
 #[derive(Clone)]
 struct Served {
   warmer: Arc<Warmer>,
   token: Arc<str>,
+  admission: Admission,
+}
+
+/// What a request carries to be let in: the service's token, or a key still to be asked of the account service.
+#[derive(Clone)]
+enum Credential {
+  Token,
+  Key(String),
 }
 
 type Shared = State<Served>;
@@ -45,9 +54,16 @@ type Answer = Result<Response, Refusal>;
 
 /// Every route of the boundary, served from one warmer, each behind the bearer `token`.
 pub fn router(warmer: Arc<Warmer>, token: &str) -> Router {
+  router_admitting(warmer, token, Admission::standalone())
+}
+
+/// Every route of the boundary, each behind the bearer `token` or the key of a unit that `admission` finds
+/// holding the relation the route asks.
+pub fn router_admitting(warmer: Arc<Warmer>, token: &str, admission: Admission) -> Router {
   let served = Served {
     warmer,
     token: token.into(),
+    admission,
   };
 
   Router::new()
@@ -63,28 +79,92 @@ pub fn router(warmer: Arc<Warmer>, token: &str) -> Router {
     .route("/consumers/{consumerName}/subjects/{subjectName}", axum::routing::patch(change_subject))
     .route("/round", get(round).patch(change_round))
     .route("/passes", post(run_pass))
+    .route_layer(middleware::from_fn_with_state(served.clone(), authorize))
     .fallback(no_route)
     .method_not_allowed_fallback(no_route)
     .layer(middleware::from_fn_with_state(served.clone(), bearer))
     .with_state(served)
 }
 
-// Every route's bearer token, refused where it is missing or another.
-async fn bearer(State(served): Shared, request: Request, next: Next) -> Response {
+// Every request's bearer, refused where it is missing, and where it is not the token and no account service is
+// named to take it as a key.
+async fn bearer(State(served): Shared, mut request: Request, next: Next) -> Response {
   let given = request
     .headers()
     .get(header::AUTHORIZATION)
     .and_then(|value| value.to_str().ok())
-    .and_then(|value| value.strip_prefix("Bearer "));
+    .and_then(|value| value.strip_prefix("Bearer "))
+    .map(str::to_owned);
 
-  match given {
-    Some(token) if token == &*served.token => next.run(request).await,
+  let credential = match given {
+    Some(token) if token == *served.token => Credential::Token,
+    Some(key) if served.admission.names_account() => Credential::Key(key),
     Some(_) => {
-      Refusal::new(StatusCode::UNAUTHORIZED, "unauthorized", "The bearer token is not the service's.")
-        .into_response()
+      return Refusal::new(
+        StatusCode::UNAUTHORIZED,
+        "unauthorized",
+        "The bearer token is not the service's.",
+      )
+      .into_response();
     }
-    None => Refusal::new(StatusCode::UNAUTHORIZED, "unauthorized", "The request carries no bearer token.")
-      .into_response(),
+    None => {
+      return Refusal::new(
+        StatusCode::UNAUTHORIZED,
+        "unauthorized",
+        "The request carries no bearer token.",
+      )
+      .into_response();
+    }
+  };
+  request.extensions_mut().insert(credential);
+
+  next.run(request).await
+}
+
+// A key is let in to a route only where its unit holds the relation the route asks: `viewer` for a read and
+// `editor` for any other method, on the consumer the path or the query names, or on the kind as a whole.
+async fn authorize(
+  State(served): Shared,
+  matched: MatchedPath,
+  params: RawPathParams,
+  request: Request,
+  next: Next,
+) -> Response {
+  let Some(Credential::Key(key)) = request.extensions().get::<Credential>().cloned() else {
+    return next.run(request).await;
+  };
+  let named = params
+    .iter()
+    .find(|(name, _)| *name == "consumerName")
+    .map(|(_, value)| value.to_owned());
+  let consumer = named.or_else(|| {
+    Query::<HashMap<String, String>>::try_from_uri(request.uri())
+      .ok()
+      .and_then(|query| query.0.get("consumerName").cloned())
+  });
+  let need = need_of(request.method(), matched.as_str(), consumer.as_deref());
+  let unregistered = match &need.registers {
+    Some(name) => match served.warmer.store().hook_url(name).await {
+      Ok(hook) => hook.is_none(),
+      Err(error) => return Refusal::from(error).into_response(),
+    },
+    None => false,
+  };
+
+  match served.admission.admit_key(&key, &need, unregistered).await {
+    Ok(()) => next.run(request).await,
+    Err(Denial::Forbidden) => Refusal::new(
+      StatusCode::FORBIDDEN,
+      "forbidden",
+      "The key is no unit's, or its unit holds no relation to this route.",
+    )
+    .into_response(),
+    Err(Denial::Unchecked(why)) => Refusal::new(
+      StatusCode::SERVICE_UNAVAILABLE,
+      "not-ready",
+      format!("The key could not be checked: {why}."),
+    )
+    .into_response(),
   }
 }
 

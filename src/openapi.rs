@@ -36,6 +36,11 @@ const CODES: &[(&str, u16, &str)] = &[
     "the body, the query or a name in the path is not the shape the route takes",
   ),
   ("unauthorized", 401, "the bearer token is missing or wrong"),
+  (
+    "forbidden",
+    403,
+    "the key is no unit's the account service knows, or its unit holds no relation to the route",
+  ),
   ("no-route", 404, "no route answers this method and path"),
   ("not-found", 404, "nothing stands at the names the path gives"),
   ("conflict", 409, "a target still names the group"),
@@ -45,6 +50,7 @@ const CODES: &[(&str, u16, &str)] = &[
   ("invalid-kind", 422, "the kind is not a kind word"),
   ("unknown-group", 422, "the registration names no group of the consumer"),
   ("failed", 500, "the store could not be read or written"),
+  ("not-ready", 503, "the account service did not answer, so a key could not be checked"),
 ];
 
 /// One route as the document states it.
@@ -63,7 +69,7 @@ struct Route {
 
 impl Route {
   fn operation(self) -> Value {
-    let mut codes = vec!["unauthorized"];
+    let mut codes = vec!["unauthorized", "forbidden"];
 
     if !self.parameters.is_empty() || self.body.is_some() {
       codes.push("bad-request");
@@ -71,6 +77,7 @@ impl Route {
 
     codes.extend(self.codes);
     codes.push("failed");
+    codes.push("not-ready");
 
     let mut responses = Map::new();
     let (status, content) = self.answer;

@@ -9,8 +9,9 @@ use std::time::Duration;
 use futures_util::{Stream, StreamExt};
 use tokio::net::TcpListener;
 
+use crate::admission::Admission;
 use crate::pass::Warmer;
-use crate::routes::router;
+use crate::routes::router_admitting;
 use crate::ticker::warm;
 
 /// How a stop ended.
@@ -35,9 +36,21 @@ pub async fn serve(
   signals: impl Stream<Item = ()>,
   drain: Duration,
 ) -> io::Result<Ended> {
+  serve_admitting(listener, warmer, token, Admission::standalone(), signals, drain).await
+}
+
+/// `serve`, a key admitted where `admission` finds its unit holding the relation the route asks, beside `token`.
+pub async fn serve_admitting(
+  listener: TcpListener,
+  warmer: Arc<Warmer>,
+  token: &str,
+  admission: Admission,
+  signals: impl Stream<Item = ()>,
+  drain: Duration,
+) -> io::Result<Ended> {
   let served = async {
     // Both roads answer this router: the address configured, and the machine's socket beside its port.
-    let ended = bmo_app_transport::serving(listener, router(warmer.clone(), token))
+    let ended = bmo_app_transport::serving(listener, router_admitting(warmer.clone(), token, admission))
       .with_graceful_shutdown(warmer.stop().begun())
       .await;
     // Serving that ends of itself stops the rest too, so the drain below still ends.

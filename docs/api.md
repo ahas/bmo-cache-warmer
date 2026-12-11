@@ -39,7 +39,8 @@ commit as the boundary they state, and no change moves a version.
   spans are milliseconds and end in `Ms`; counts end in `Count`. A field marked `?` may be absent or
   null.
 - **Every route takes the bearer token,** `/health` included: `Authorization: Bearer <token>`. A
-  request without it, or with another, is refused 401 `unauthorized`.
+  request without it, or with another, is refused 401 `unauthorized`; where the settings name an account
+  service (「The settings file」), another bearer is taken as the key of a unit (「Access」).
 - **A name** (a consumer, a target, a subject, a group) in a path or a body is a non-empty UTF-8 string
   of at most 256 bytes, percent-encoded in a path, compared byte for byte. A target, a subject and a
   group belong to one consumer: the same name under two consumers is two things.
@@ -293,6 +294,8 @@ warmer posts to its consumer's `url` directly, through no proxy, and follows no 
 | `dueAt` | int | when the target fell due |
 | `boundMs?` | int | the target's `pingBoundMs`, where it registered one |
 
+A ping carries the warmer's key as its bearer where the settings name an account service (「Access」).
+
 The warmer waits for the answer however long the consumer takes: no clock ends a ping. The consumer
 does the warming, puts the ping on the line the target's work runs on, and answers 204 when the
 prefix was read and written again, or 200 with:
@@ -333,12 +336,33 @@ Every deployment declares the line with the brain's `holder declare` once the se
 withdraws it with `holder withdraw` (the brain's `docs/boundary-api.md`, 「Declarations and holders」); a machine with
 no brain passes both.
 
+## Access
+
+- **A unit calls under its key.** Where the settings name an account service, a bearer that is not the token is
+  the key of a unit, and the account service says whether that unit holds the relation the route asks: `viewer`
+  for a read and `editor` for any other method, on the consumer the path or the query names, or on the kind as
+  a whole where it names none. The objects are `cache-warmer/consumer:*`, `cache-warmer/round:*`,
+  `cache-warmer/pass:*`, `cache-warmer/event:*`, `cache-warmer/health:root` and `cache-warmer/registry:*`.
+  A key the service does not know, or whose unit holds no such relation, is refused 403 `forbidden`; where the
+  service does not answer nothing is let in, 503 `not-ready`.
+- **A unit holding `editor` on `cache-warmer/registry:*` registers consumers.** Where `PUT /consumers/{name}`
+  names a consumer that does not stand, such a unit is let in and written as the owner of
+  `cache-warmer/consumer:{name}`, which holds every relation on it from then on. A consumer already standing is
+  changed only by a unit holding `editor` on it.
+- **The warmer's design is `relations.toml`** at the repository root, which the binary carries. It declares the
+  file to the account service under its own key, `env/identity/cache-warmer.token` of the platform's data root,
+  as it starts, asking again until the service answers; a refusal is said once.
+- **A ping carries the warmer's key** as its bearer, beside the token a hook's URL may carry, so the hook can ask
+  the account service that the call is the warmer's. A hook is therefore a unit the deployment trusts with it:
+  only a unit holding `editor` on the consumer sets its URL.
+
 ## Codes
 
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `bad-request` | 400 | the body, the query or a name in the path is not the shape the route takes |
 | `unauthorized` | 401 | the bearer token is missing or wrong |
+| `forbidden` | 403 | the key is no unit's the account service knows, or its unit holds no relation to the route |
 | `no-route` | 404 | no route answers this method and path |
 | `not-found` | 404 | nothing stands at the names the path gives |
 | `conflict` | 409 | a target still names the group |
@@ -348,6 +372,7 @@ no brain passes both.
 | `invalid-kind` | 422 | the kind is not a kind word |
 | `unknown-group` | 422 | the registration names no group of the consumer |
 | `failed` | 500 | the store could not be read or written |
+| `not-ready` | 503 | the account service did not answer, so a key could not be checked |
 
 ## The client
 
@@ -400,9 +425,13 @@ the argument is absent, in the environment, or, where neither names it, in the s
 
 ### The settings file
 
-The settings file is TOML with three keys, each optional: `listen`, the IP address and port the
-service listens on and `mcp` and `health` reach it at; `store`, the store's SQLite file; and
-`token_file`, the file holding the bearer token. A path is read as it is written. A key it does not
+The settings file is TOML with six keys, each optional: `listen`, the IP address and port the
+service listens on and `mcp` and `health` reach it at; `store`, the store's SQLite file;
+`token_file`, the file holding the bearer token; `account_url`, the account service's address, which the
+service declares its relations to and asks whom a key belongs to, none where absent; `account_token_file`,
+the file holding the token it asks the account service with, required where `account_url` is set; and
+`platform_data_root`, the platform's data root whose `env/identity` folder holds the service's key,
+`BMO_DATA_DIR` where absent. A path is read as it is written. A key it does not
 name refuses the file. The service, `mcp` and `health` read the same file, so a command reaches the
 service at the address the service was told to listen on, with the token it was told to take.
 

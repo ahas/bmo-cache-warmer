@@ -12,6 +12,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+use crate::admission::Account;
 use crate::clock::Clock;
 use crate::policy::Policy;
 use crate::schedule::{self, Pass as Judged};
@@ -30,6 +31,8 @@ pub struct Warmer {
   beat: Beat,
   published: watch::Sender<i64>,
   stop: Stop,
+  /// The account service the warmer's key is read for, where one is named: each ping carries the key.
+  account: Option<Account>,
 }
 
 /// A consumer's line, held by the pass that claimed it until that pass is done with it.
@@ -136,7 +139,15 @@ impl Warmer {
       beat,
       published,
       stop: Stop::new(),
+      account: None,
     })
+  }
+
+  /// The warmer sending each ping under its own key, the one `account` reads from the platform's data root.
+  #[must_use]
+  pub fn with_account(mut self, account: Account) -> Self {
+    self.account = Some(account);
+    self
   }
 
   /// The client of one hook: a ping goes to the hook URL itself, on the road the base's transport
@@ -386,7 +397,11 @@ impl Warmer {
   }
 
   async fn call(&self, hook_url: &str, ping: &wire::TargetPing) -> Result<Heard, Fault> {
-    let response = Self::hook_client(hook_url).post(hook_url).json(ping).send().await.map_err(|error| {
+    let mut request = Self::hook_client(hook_url).post(hook_url).json(ping);
+    if let Some(key) = self.account.as_ref().and_then(|account| account.key().ok()) {
+      request = request.bearer_auth(key);
+    }
+    let response = request.send().await.map_err(|error| {
       let error = error.without_url();
       if error.is_connect() {
         Fault::new("hook-unreachable", format!("The hook could not be connected to: {error}."))

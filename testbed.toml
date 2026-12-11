@@ -11,9 +11,10 @@ quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions",
 # Greek a schedule test cuts by character, and the Hangul block the Hangul check names. No other file
 # holds any.
 korean_ledger = "korean-ledger.json"
-# The warmer names no unit, but its pings reach the services that stand on this machine by the base's
-# road, so bmo-app-transport is its only dependency out of the repository; it serves no screen.
-base_libraries = ["bmo-app-transport"]
+# The warmer names no unit in its code, but its pings reach the services that stand on this machine by the
+# base's road, and it declares its relations to the account service and asks it whom a key belongs to, so
+# bmo-app-transport and bmo-chain are its only dependencies out of the repository; it serves no screen.
+base_libraries = ["bmo-app-transport", "bmo-chain"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
@@ -31,6 +32,13 @@ units = ["deploy/systemd/*.service"]
 # Answers 0 once the service answers ready at the address the release's settings name, asked with the
 # token file they name.
 health = "~/.local/share/bmo-cache-warmer/deploy/bin/bmo-cache-warmer health"
+
+# The warmer's identity key, the one it declares its relations under and each ping goes out under; a key that
+# stands is left as it is (the testbed's docs/boundary.md, 「`identity`」).
+[[deploy.step]]
+id = "identity"
+phase = "before-flip"
+command = "bmo-testbed identity cache-warmer"
 
 # The service's bearer token, made once where none stands yet and kept across deployments, so the callers
 # given it keep reaching every route: `sk-bmo-` before 64 random hex digits, written only once all 64 were
