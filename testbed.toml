@@ -38,7 +38,15 @@ health = "~/.local/share/bmo-cache-warmer/deploy/bin/bmo-cache-warmer health"
 [[deploy.step]]
 id = "identity"
 phase = "before-flip"
-command = "bmo-testbed identity cache-warmer"
+command = '''
+set -eu
+key="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/identity/cache-warmer.token"
+if [ ! -s "$key" ]; then
+  mkdir -p "${key%/*}"
+  ( umask 077; printf 'sk-bmo-%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$key.writing" )
+  mv "$key.writing" "$key"
+fi
+'''
 
 # The service's bearer token, made once where none stands yet and kept across deployments, so the callers
 # given it keep reaching every route: `sk-bmo-` before 64 random hex digits, written only once all 64 were
