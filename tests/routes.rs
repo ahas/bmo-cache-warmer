@@ -312,9 +312,18 @@ async fn a_target_out_of_its_rules_is_refused_by_the_rule_it_breaks() {
     refused(served.put(path, json!({ "ttlMs": 1, "subjectName": "" })).await),
     code(400, "bad-request")
   );
-  // A lifetime no larger than its margin is taken, and never due.
+  // A lifetime no larger than its margin has no usable lifetime to take an idle share of.
+  assert_eq!(
+    refused(served.put(path, json!({ "ttlMs": 5, "marginMs": 5 })).await),
+    code(422, "invalid-clock")
+  );
+  // Where the idle stretch is stated it is taken, and the target is never due.
   let never = served
-    .target("alpha", "short", json!({ "ttlMs": 5, "marginMs": 5, "warmByDefault": true }))
+    .target(
+      "alpha",
+      "short",
+      json!({ "ttlMs": 5, "marginMs": 5, "idleMs": 1, "warmByDefault": true }),
+    )
     .await;
   assert_eq!((never["idleMs"].clone(), never["nextPingAt"].clone()), (json!(1), Value::Null));
 }
@@ -363,7 +372,7 @@ async fn a_target_is_retired_once() {
     code(404, "not-found")
   );
   let events = served.warmer.store().events(0, &["target.deleted".to_owned()], 10).await.unwrap().items;
-  let data: Value = serde_json::from_str(&events[0].data).unwrap();
+  let data = events[0].data.clone();
   assert_eq!(data, json!({ "id": target["id"], "consumerName": "alpha", "name": "line" }));
 }
 

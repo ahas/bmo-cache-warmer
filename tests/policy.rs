@@ -31,10 +31,10 @@ fn the_built_in_policy_reads_as_documented() {
 fn an_idle_stretch_left_out_is_the_share_of_the_usable_lifetime() {
   let policy = Policy::read(SAMPLE).unwrap();
 
-  assert_eq!(policy.idle_ms(60 * 60_000, 0), 2_376_000);
-  assert_eq!(policy.idle_ms(60 * 60_000, 10 * 60_000), 1_980_000);
-  // Nothing usable still leaves a stretch above 0, and the target is never due by its lifetime.
-  assert_eq!(policy.idle_ms(5, 5), 1);
+  assert_eq!(policy.idle_ms(60 * 60_000, 0), Some(2_376_000));
+  assert_eq!(policy.idle_ms(60 * 60_000, 10 * 60_000), Some(1_980_000));
+  assert_eq!(policy.idle_ms(1, 0), Some(1), "a share under a millisecond is a millisecond");
+  assert_eq!(policy.idle_ms(5, 5), None, "no usable lifetime has no share to take");
 }
 
 #[test]

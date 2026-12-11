@@ -78,11 +78,11 @@ impl Policy {
   }
 
   /// A registration's idle stretch where it states none: the policy's share of its usable lifetime, at
-  /// least one millisecond.
-  pub fn idle_ms(&self, ttl_ms: i64, margin_ms: i64) -> i64 {
-    let usable = usable(ttl_ms, margin_ms).unwrap_or(0);
+  /// least one millisecond; none where the lifetime less its margin leaves nothing to take a share of.
+  pub fn idle_ms(&self, ttl_ms: i64, margin_ms: i64) -> Option<i64> {
+    let usable = usable(ttl_ms, margin_ms)?;
 
-    (usable.saturating_mul(i64::from(self.idle_percent)) / 100).max(1)
+    Some((usable.saturating_mul(i64::from(self.idle_percent)) / 100).max(1))
   }
 
   /// How long a stop waits for what is in flight before it cuts it.

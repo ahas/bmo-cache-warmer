@@ -145,6 +145,8 @@ pub struct Target {
   pub label: Option<String>,
   pub subject: String,
   pub rank: i64,
+  /// The lifetime the row holds, which `clocks` states as its own.
+  pub ttl_ms: i64,
   pub clocks: Clocks,
   pub ping_bound_ms: Option<i64>,
   /// The group it is in, with that group's limit.
@@ -194,13 +196,13 @@ pub struct RoundChange {
   pub interval_ms: Option<Option<i64>>,
 }
 
-/// One event in the window, its member kept as JSON text.
+/// One event in the window, its member read back from the JSON text it is kept as.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredEvent {
   pub id: i64,
   pub kind: String,
   pub at: i64,
-  pub data: String,
+  pub data: serde_json::Value,
 }
 
 impl Target {
@@ -279,12 +281,16 @@ fn outcome_of(word: &str) -> Result<Outcome, DbErr> {
 
 fn target_of(row: &QueryResult) -> Result<Target, DbErr> {
   let group = match row.try_get::<Option<String>>("", "group")? {
-    Some(name) => Some(PlannedGroup {
-      name,
-      limit: usize::try_from(row.try_get::<i64>("", "group_limit")?).unwrap_or(0),
-    }),
+    Some(name) => {
+      let stored = row.try_get::<i64>("", "group_limit")?;
+      let limit = usize::try_from(stored).map_err(|_| {
+        DbErr::Type(format!("the limit of group {name} reads {stored}, which is not a count"))
+      })?;
+      Some(PlannedGroup { name, limit })
+    }
     None => None,
   };
+  let ttl_ms: i64 = row.try_get("", "lifetime_ms")?;
   let last_attempt = match (
     row.try_get::<Option<i64>>("", "attempt_at")?,
     row.try_get::<Option<String>>("", "attempt_outcome")?,
@@ -306,9 +312,10 @@ fn target_of(row: &QueryResult) -> Result<Target, DbErr> {
     label: row.try_get("", "label")?,
     subject: row.try_get("", "subject")?,
     rank: row.try_get("", "rank")?,
+    ttl_ms,
     clocks: Clocks {
       idle_ms: row.try_get("", "idle_ms")?,
-      lifetime_ms: Some(row.try_get("", "lifetime_ms")?),
+      lifetime_ms: Some(ttl_ms),
       margin_ms: row.try_get("", "margin_ms")?,
       failure_touches: row.try_get("", "failure_touches")?,
       honours_idle_override: row.try_get("", "honours_idle_override")?,
@@ -348,11 +355,16 @@ fn consumer_of(row: &QueryResult) -> Result<Consumer, DbErr> {
 }
 
 fn event_of(row: &QueryResult) -> Result<StoredEvent, DbErr> {
+  let id: i64 = row.try_get("", "id")?;
+  let text: String = row.try_get("", "data")?;
+  let data = serde_json::from_str(&text)
+    .map_err(|why| DbErr::Type(format!("the data of event {id} does not read as JSON: {why}")))?;
+
   Ok(StoredEvent {
-    id: row.try_get("", "id")?,
+    id,
     kind: row.try_get("", "kind")?,
     at: row.try_get("", "at")?,
-    data: row.try_get("", "data")?,
+    data,
   })
 }
 
@@ -566,6 +578,9 @@ impl Store {
     ensure_subject(&txn, consumer, &registration.subject).await?;
 
     let clocks = &registration.clocks;
+    let lifetime_ms = clocks.lifetime_ms.ok_or_else(|| {
+      DbErr::Type(format!("the registration of target {consumer}/{target} states no lifetime"))
+    })?;
     txn
       .execute(statement(
         r#"INSERT INTO "targets" ("consumer", "name", "kind", "label", "subject", "rank", "idle_ms",
@@ -591,7 +606,7 @@ impl Store {
           registration.subject.as_str().into(),
           registration.rank.into(),
           clocks.idle_ms.into(),
-          clocks.lifetime_ms.unwrap_or(0).into(),
+          lifetime_ms.into(),
           clocks.margin_ms.into(),
           registration.ping_bound_ms.into(),
           registration.group.clone().into(),

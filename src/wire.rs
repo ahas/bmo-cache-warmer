@@ -270,7 +270,7 @@ impl Target {
       subject_name: target.subject,
       rank: target.rank,
       group_name: target.group.map(|group| group.name),
-      ttl_ms: target.clocks.lifetime_ms.unwrap_or(0),
+      ttl_ms: target.ttl_ms,
       idle_ms: target.clocks.idle_ms,
       margin_ms: target.clocks.margin_ms,
       ping_bound_ms: target.ping_bound_ms,
@@ -291,7 +291,7 @@ pub struct TargetBody {
   /// How long the provider keeps the prefix after its last touch, 0 or more.
   pub ttl_ms: i64,
   /// How long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime
-  /// when absent.
+  /// when absent, which is required where `ttlMs` less `marginMs` leaves none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub idle_ms: Option<i64>,
   /// Taken off `ttlMs` before judging, 0 or more; 0 when absent.

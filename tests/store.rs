@@ -430,8 +430,8 @@ async fn the_event_window_numbers_only_grow_narrows_by_kind_and_prunes_by_time()
   assert!(narrowed.more);
   let rest = store.events(first, &["target.changed".to_owned()], 10).await.expect("a page");
   assert_eq!(
-    (rest.items[0].id, rest.items[0].data.as_str(), rest.more),
-    (third, r#"{"id":1}"#, false)
+    (rest.items[0].id, rest.items[0].data.clone(), rest.more),
+    (third, serde_json::json!({ "id": 1 }), false)
   );
   assert_eq!(store.events(0, &[], 10).await.expect("a page").items.len(), 3);
 
@@ -453,6 +453,42 @@ async fn a_clock_out_of_its_range_is_refused_by_the_store_itself() {
     Err(StoreError::Database(_))
   ));
   assert!(store.targets(None, None, all()).await.expect("the list").items.is_empty());
+}
+
+#[tokio::test]
+async fn a_registration_that_states_no_lifetime_is_refused() {
+  let (_dir, store) = store().await;
+  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
+
+  let mut registration = line("session");
+  registration.clocks.lifetime_ms = None;
+  let refused = store.put_target("alpha", "line", &registration).await.expect_err("no lifetime");
+  assert!(refused.to_string().contains("alpha/line states no lifetime"), "{refused}");
+  assert!(store.targets(None, None, all()).await.expect("the list").items.is_empty());
+}
+
+#[tokio::test]
+async fn a_row_that_does_not_read_is_an_error_naming_it() {
+  let (dir, store) = store().await;
+  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
+  store.put_group("alpha", "large", 2).await.expect("a group");
+  store.put_target("alpha", "seat", &place("holder", "large")).await.expect("a target");
+  store.append_event("target.changed", NOW, "{}").await.expect("an event");
+
+  let db = bare(&dir.path().join("warmer.sqlite")).await;
+  db.execute_unprepared(r#"INSERT INTO "events" ("kind", "at", "data") VALUES ('x', 1, 'not json')"#)
+    .await
+    .expect("a broken event is kept");
+  let broken = store.events(0, &[], 10).await.expect_err("the event does not read");
+  assert!(broken.to_string().contains("event 2 does not read as JSON"), "{broken}");
+  assert!(broken.to_string().contains("the data of event 2"), "{broken}");
+
+  db.execute_unprepared("PRAGMA ignore_check_constraints = ON").await.expect("the pragma");
+  db.execute_unprepared(r#"UPDATE "groups" SET "limit" = -3"#)
+    .await
+    .expect("a broken limit is kept");
+  let broken = store.targets(None, None, all()).await.expect_err("the limit does not read");
+  assert!(broken.to_string().contains("the limit of group large reads -3"), "{broken}");
 }
 
 /// A connection to a fresh SQLite file with foreign keys on, as the store opens one, with no migration run.

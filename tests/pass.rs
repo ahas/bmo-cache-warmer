@@ -536,9 +536,9 @@ async fn a_pass_publishes_each_attempt_and_itself() {
   let events = bench.store.events(0, &[], 10).await.expect("the window").items;
   let kinds: Vec<&str> = events.iter().map(|event| event.kind.as_str()).collect();
   assert_eq!(kinds, ["target.changed", "target.changed", "pass.created"]);
-  let first: Value = serde_json::from_str(&events[0].data).unwrap();
+  let first = events[0].data.clone();
   assert_eq!((first["name"].as_str(), first["warmedAt"].as_i64()), (Some("a"), Some(NOW)));
-  let last: Value = serde_json::from_str(&events[2].data).unwrap();
+  let last = events[2].data.clone();
   assert_eq!(last, serde_json::to_value(&pass).unwrap());
   assert!(published.has_changed().unwrap());
   assert_eq!(*published.borrow_and_update(), events[2].id);

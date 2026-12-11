@@ -45,9 +45,8 @@ async fn adopt(db: &DatabaseConnection) -> Result<(), DbErr> {
       vec![],
     ))
     .await?
-    .map(|row| row.try_get::<i64>("", "held"))
-    .transpose()?
-    .unwrap_or(0)
+    .ok_or_else(|| DbErr::RecordNotFound("the count of the migration record's table".into()))?
+    .try_get::<i64>("", "held")?
     > 0;
   if !recorded {
     return Ok(());

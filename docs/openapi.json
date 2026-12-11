@@ -1315,7 +1315,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "How long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime\nwhen absent."
+            "description": "How long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime\nwhen absent, which is required where `ttlMs` less `marginMs` leaves none."
           },
           "marginMs": {
             "type": [
@@ -1890,7 +1890,7 @@
             "format": "int64"
           },
           "idleMs": {
-            "description": "How long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime\nwhen absent.",
+            "description": "How long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime\nwhen absent, which is required where `ttlMs` less `marginMs` leaves none.",
             "type": [
               "integer",
               "null"

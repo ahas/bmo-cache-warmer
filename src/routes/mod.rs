@@ -193,7 +193,14 @@ fn registration(warmer: &Warmer, target: &str, body: TargetBody) -> Result<Regis
   if body.ttl_ms < 0 || margin_ms < 0 {
     return Err(Refusal::invalid_clock("The ttlMs and marginMs must be 0 or more."));
   }
-  let idle_ms = body.idle_ms.unwrap_or_else(|| warmer.policy().idle_ms(body.ttl_ms, margin_ms));
+  let idle_ms = match body.idle_ms {
+    Some(stated) => stated,
+    None => warmer.policy().idle_ms(body.ttl_ms, margin_ms).ok_or_else(|| {
+      Refusal::invalid_clock(
+        "The idleMs must be given where the ttlMs less the marginMs leaves no usable lifetime.",
+      )
+    })?,
+  };
   let ping_bound_ms = body.ping_bound_ms;
   if idle_ms <= 0 || ping_bound_ms.is_some_and(|stretch| stretch <= 0) {
     return Err(Refusal::invalid_clock("The idleMs and pingBoundMs must be above 0."));
@@ -357,7 +364,7 @@ fn event_of(stored: StoredEvent) -> wire::Event {
     id: stored.id,
     kind: stored.kind,
     at: stored.at,
-    data: serde_json::from_str(&stored.data).unwrap_or(serde_json::Value::Null),
+    data: stored.data,
   }
 }
 

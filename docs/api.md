@@ -46,8 +46,8 @@ commit as the boundary they state, and no change moves a version.
 - **Each member also has an `id`,** a signed 64-bit integer the store gives it, which only grows. A
   path names a member by its names; a list pages by the ids.
 - **A list is a page,** `{"items": [...], "more": boolean}`, in id order. `after` is the id of the last
-  item read, and the page starts past it; `limit` is 1 to 1000, 100 where absent. `more` says whether
-  anything stands past the last item.
+  item read, and the page starts past it, at the first item where absent; `limit` is 1 to 1000, 100
+  where absent. `more` says whether anything stands past the last item.
 - **A kind word** is kebab-case: lower-case ASCII letters, digits and hyphens, beginning with a
   letter, at most 64 bytes.
 - **A PATCH body is a JSON merge patch:** a field left out stays as it is, and a field given `null`
@@ -110,8 +110,8 @@ ping, 0 or more. Answers 201 or 200 with the group:
 | `limit` | int | |
 | `targetNames` | string[] | the targets that name it, by name |
 
-A target joins a group by naming it in its own registration; the group lists them. 404 `not-found`
-when the consumer is not registered.
+A target joins a group by naming it in its own registration; the group lists them. A target in no group
+is held by no group's limit. 404 `not-found` when the consumer is not registered.
 
 ### DELETE `/consumers/{consumerName}/groups/{groupName}`
 
@@ -151,7 +151,7 @@ record and the subject's switches; the clocks the next judgement reads are the r
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `ttlMs` | int | how long the provider keeps the prefix after its last touch, 0 or more |
-| `idleMs?` | int | how long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime when absent |
+| `idleMs?` | int | how long it may stand idle before a ping is due, above 0; the policy's share of its usable lifetime when absent; required where `ttlMs` less `marginMs` leaves none |
 | `marginMs?` | int | taken off `ttlMs` before judging, 0 or more; 0 when absent |
 | `pingBoundMs?` | int | a stretch the consumer keeps for its own reading of a ping, above 0, handed back in each ping as `boundMs`; the warmer bounds nothing by it |
 | `subjectName?` | string | the subject it is switched by; the target's own name when absent |
@@ -166,8 +166,9 @@ record and the subject's switches; the clocks the next judgement reads are the r
 
 Answers 201 on a new target, 200 on a restated one, with the target as listed. 404 `not-found` when
 the consumer is not registered; 422 `unknown-group` when `groupName` names no group of the consumer;
-422 `invalid-clock` when a clock is out of its range; 422 `invalid-kind` when `kind` is not a kind
-word. A lifetime no larger than its margin is accepted: such a target is never due.
+422 `invalid-clock` when a clock is out of its range, or when `idleMs` is left out and `ttlMs` less
+`marginMs` leaves nothing to take a share of; 422 `invalid-kind` when `kind` is not a kind word. A
+lifetime no larger than its margin is accepted where `idleMs` is given: such a target is never due.
 
 ### DELETE `/consumers/{consumerName}/targets/{targetName}`
 
@@ -240,7 +241,8 @@ before its next ping. 422 `invalid-clock` for an interval not above 0.
 Runs one pass now, beside any pass already running, and answers once it ends: once every consumer
 line it claimed has come back, however long their hooks take (`docs/warming.md`, 「The pass」). A stop
 ends each line after the ping it has out, within the drain deadline (「The service」). The body may be
-left out: `idleOverrideMs?`, used instead of `idleMs` for every target that honours it, above 0.
+left out: `idleOverrideMs?`, used instead of `idleMs` for every target that honours it, above 0; a
+pass with none, and a target that does not honour it, go by the target's own `idleMs`.
 Answers 201 with the pass:
 
 | Field | Type | Meaning |
@@ -267,7 +269,7 @@ member as a route answers it.
 | `pass.created` | a pass ends, the ticker's or one asked for | the pass |
 
 - **A reader resumes** with `Last-Event-ID` or `after`, the number of the last event read, and
-  narrows with `kinds`, a comma-separated list. The stream sends what stands past the cursor, then
+  narrows with `kinds`, a comma-separated list, every kind where absent. The stream sends what stands past the cursor, then
   each event as it is published, and a comment line every fifteen seconds. A reader that gives no
   cursor reads from the start of the window.
 - **The stream ends when the service stops,** so an open stream never holds the stop back. The events
