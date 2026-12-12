@@ -9,8 +9,8 @@ a target is due is `docs/warming.md`; what the store keeps is `docs/store.md`.
 The warmer is a keepalive scheduler and nothing else. It knows no provider, no model, no account and
 no caller. A consumer registers what to keep warm and on which clock, tells it each time a target is
 used, and serves the hook the warmer posts to when a target is due; the warmer decides when to ask,
-holds the switches and keeps the record of every ping. It calls no other service: the only calls it
-makes are pings to the URLs consumers registered.
+holds the switches and keeps the record of every ping. It calls two things only: the URLs consumers
+registered, with its pings, and the account service where the settings name one (「Access」).
 
 ## Versioning
 

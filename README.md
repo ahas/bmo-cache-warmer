@@ -7,7 +7,7 @@ last use and then drops it; a prefix about to be used again is cheaper kept warm
 warmer keeps registered prefixes warm without knowing what they are: a consumer registers each target
 with the clocks it runs on, records every use, and serves a target-ping hook; the warmer runs the pass,
 judges which targets are due, asks their consumers to ping them, holds the switches and keeps the
-record of every ping. It calls no other service. Beside the service it publishes its client, its
+record of every ping. Beyond those pings it calls only the account service, where the settings name one. Beside the service it publishes its client, its
 OpenAPI document, the harness plugin (an MCP server and a skill) and the schedule rule as a crate
 with no dependency.
 
