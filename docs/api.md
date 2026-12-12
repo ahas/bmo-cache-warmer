@@ -493,7 +493,9 @@ What a snapshot holds and how it is judged is `docs/store.md`, ã€ŒThe snapshotã€
   one token file. An install writes the file with the port it chose for the warmer, the store and the
   token file in the data root, and writes the same port into each caller's settings. A deployment that
   finds no settings file in the data root writes one naming `127.0.0.1:9023`, the warmer's preferred
-  port, and that store and token file, and never changes a file that stands.
+  port, and that store and token file. Its `account-settings` step then appends `account_url`,
+  `account_token_file` and `platform_data_root` where the file lacks them, from `env/web.env` and
+  `env/web.token` of the platform's data root; no key that stands is changed.
 - **It runs as the user unit `bmo-cache-warmer.service`,** the repository's one service, from the
   release binary in its deploy tree under `~/.local/share/bmo-cache-warmer`. A deployment links the
   binary into the folder holding `bmo`, so `bmo-cache-warmer mcp` starts by its name.

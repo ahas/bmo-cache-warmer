@@ -478,3 +478,81 @@ async fn the_declared_backup_runs_before_the_first_release_and_after_it() {
   assert_eq!(ran.status.code(), Some(1));
   assert_eq!(said(&ran), format!("The directory {} holds no manifest.\n", snapshot.display()));
 }
+
+/// A home holding `settings` as the warmer's settings file, and the console's address and token.
+fn home_with_settings(settings: &str) -> tempfile::TempDir {
+  let home = tempfile::tempdir().unwrap();
+  let env = home.path().join(".local/share/bmo/data/env");
+  let data = home.path().join(".local/share/bmo-cache-warmer/data");
+  let release = home.path().join("release/bin");
+  for folder in [&env, &data, &release] {
+    fs::create_dir_all(folder).unwrap();
+  }
+  std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_bmo-cache-warmer"), release.join("bmo-cache-warmer"))
+    .unwrap();
+  fs::write(env.join("web.env"), "WEB_ADDRESS=http://127.0.0.1:4300\n").unwrap();
+  fs::write(env.join("web.token"), "token-a").unwrap();
+  fs::write(data.join("settings.toml"), settings).unwrap();
+  home
+}
+
+fn run_account_step(home: &Path) {
+  let ran = Command::new("sh")
+    .args(["-c", &step("account-settings")])
+    .current_dir(home.join("release"))
+    .env("HOME", home)
+    .env_remove("BMO_DATA_DIR")
+    .env_remove("CACHE_WARMER_SETTINGS")
+    .output()
+    .unwrap();
+  assert!(ran.status.success(), "{}", said(&ran));
+}
+
+#[test]
+fn settings_without_the_account_service_are_given_it_once() {
+  let held = "# chosen\nlisten = \"127.0.0.1:9123\"";
+  let home = home_with_settings(held);
+  let data_root = home.path().join(".local/share/bmo/data");
+  let file = home.path().join(".local/share/bmo-cache-warmer/data/settings.toml");
+
+  run_account_step(home.path());
+  let filled = fs::read_to_string(&file).unwrap();
+  assert!(filled.starts_with(&format!("{held}\n")), "{filled}");
+  assert_eq!(
+    settings_in(&file),
+    SettingsFile {
+      listen: Some("127.0.0.1:9123".parse().unwrap()),
+      account_url: Some("http://127.0.0.1:4300".to_owned()),
+      account_token_file: Some(data_root.join("env/web.token")),
+      platform_data_root: Some(data_root),
+      ..SettingsFile::default()
+    }
+  );
+
+  run_account_step(home.path());
+  assert_eq!(fs::read_to_string(&file).unwrap(), filled);
+}
+
+#[test]
+fn an_account_service_already_named_is_left_as_it_is() {
+  let held = concat!(
+    "account_url = \"http://127.0.0.1:9\"\n",
+    "account_token_file = \"/kept\"\n",
+    "platform_data_root = \"/kept\"\n",
+  );
+  let home = home_with_settings(held);
+
+  run_account_step(home.path());
+  let file = home.path().join(".local/share/bmo-cache-warmer/data/settings.toml");
+  assert_eq!(fs::read_to_string(file).unwrap(), held);
+}
+
+#[test]
+fn settings_stand_as_they_were_where_the_console_names_no_address() {
+  let home = home_with_settings("listen = \"127.0.0.1:9123\"\n");
+  fs::remove_file(home.path().join(".local/share/bmo/data/env/web.env")).unwrap();
+
+  run_account_step(home.path());
+  let file = home.path().join(".local/share/bmo-cache-warmer/data/settings.toml");
+  assert_eq!(fs::read_to_string(file).unwrap(), "listen = \"127.0.0.1:9123\"\n");
+}

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use bmo_cache_warmer::account_settings;
 use bmo_cache_warmer::admission::{Account, Admission};
 use bmo_cache_warmer::client::WarmerClient;
 use bmo_cache_warmer::clock::SystemClock;
@@ -80,6 +81,15 @@ enum Command {
   Mcp(Reach),
   /// Asks the service whether it is ready.
   Health(Reach),
+  /// Names the account service in the settings file where it names none.
+  AccountSettings {
+    /// The settings file filled.
+    #[arg(long, env = "CACHE_WARMER_SETTINGS")]
+    settings: PathBuf,
+    /// The platform's data root, whose env/web.env and env/web.token name the account service.
+    #[arg(long)]
+    data_root: PathBuf,
+  },
   /// Writes a consistent copy of the store and its manifest into a directory.
   Snapshot {
     /// The path of the store's SQLite file to copy.
@@ -103,6 +113,11 @@ async fn main() -> ExitCode {
   let done = match settings.command {
     Some(Command::Mcp(reach)) => mcp(reach).await,
     Some(Command::Health(reach)) => health(reach).await,
+    Some(Command::AccountSettings {
+      settings,
+      data_root,
+    }) => account_settings::fill(&settings, &data_root)
+      .map(|said| said.iter().for_each(|line| println!("{line}"))),
     Some(Command::Snapshot { store, into }) => take(&store, &into).await,
     Some(Command::Verify { from }) => verify(&from).await,
     None => match service_settings(settings) {

@@ -84,6 +84,13 @@ fi
 ln -sfn "$data/settings.toml" settings.toml
 '''
 
+# The account service named in the settings that stand, the ones above or an earlier release's, where they name
+# none (docs/api.md, "The deployed service").
+[[deploy.step]]
+id = "account-settings"
+phase = "before-flip"
+command = "bin/bmo-cache-warmer account-settings --settings \"$HOME/.local/share/bmo-cache-warmer/data/settings.toml\" --data-root \"${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}\""
+
 # The binary, linked into the folder holding `bmo`, so a harness starts the MCP server as
 # `bmo-cache-warmer mcp` (docs/api.md, "The deployed service"). The link names this repository's deploy
 # tree, whose own link stands across releases; a link made to the release being deployed would dangle
