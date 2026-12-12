@@ -43,7 +43,9 @@ impl Account {
       .build()
       .unwrap_or_default();
     Self {
-      chain: Chain::new(&address, token, NAMESPACE, ASK_WAIT).with_road(bmo_app_transport::apply),
+      chain: Chain::new(&address, token, NAMESPACE, ASK_WAIT)
+        .with_road(bmo_app_transport::apply)
+        .keyed(identity_key(&data_root, NAMESPACE).ok()),
       address,
       token: token.to_owned(),
       data_root,

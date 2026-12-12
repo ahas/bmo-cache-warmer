@@ -102,6 +102,8 @@ async fn served(address: &str) -> Served {
   let root = tempfile::tempdir().unwrap();
   let (dir, store) = store().await;
   let clock = Arc::new(TestClock::at(NOW));
+  // The unit's key stands before the service starts, as the identity step makes it.
+  give_key(root.path(), "key-warmer");
   let account = Account::new(address, "account-token", root.path().to_path_buf());
   let warmer = Warmer::open(store, Policy::builtin().unwrap(), clock)
     .await
@@ -200,6 +202,11 @@ async fn a_key_is_admitted_by_the_relation_its_unit_declared_and_refused_without
   assert_eq!(status, 200, "the token needs no one asked");
   let bare = served.http.get(format!("{}/consumers", served.base)).send().await.unwrap();
   assert_eq!(bare.status().as_u16(), 401, "no credential at all");
+
+  assert!(
+    account.checks().iter().all(|check| check["askedUnder"] == "key-warmer"),
+    "every check names the unit asking under its key"
+  );
 
   let asked: Vec<(Value, Value, Value)> = account
     .checks()

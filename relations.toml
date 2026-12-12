@@ -69,7 +69,13 @@ relation = "editor"
 object = "cache-warmer/registry:*"
 why = "The receiver registers itself as a consumer, with the hook the warmer pings, and owns that consumer from then on."
 
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "cache-warmer/consumer:receiver"
+why = "The receiver's consumer registered before its owner was written has none, so the line gives the receiver it."
+
 # no relation: the warmer's pings to a consumer's hook are granted by the consumer's own declaration, the warmer's key as the bearer of each ping.
 # no relation: the bmo-cache-warmer verbs, the MCP server and the health command read the token file of the settings, a file only the account that runs the service reads; no call between two principals of the account service.
-# no relation: a consumer registered before its owner was written has no owner, as registering it again writes none; a holder of the whole kind may still change it.
+# no relation: another consumer registered before its owner was written has no owner, as registering it again writes none; a holder of the whole kind may still change it.
 # no relation: the warmer's standing line in every agent's brain is declared by the brain's holder verb at deploy, the brain's own.
