@@ -26,6 +26,16 @@ pub fn designed() -> Result<Vec<Designed>, String> {
   read_designed(RELATIONS)
 }
 
+/// The platform's data root, whose `env/identity` folder holds the units' keys: the one the settings name, else
+/// `BMO_DATA_DIR`, else the deployment's own under the home.
+pub fn platform_data_root(settings: &SettingsFile) -> Option<PathBuf> {
+  settings
+    .platform_data_root
+    .clone()
+    .or_else(|| std::env::var_os("BMO_DATA_DIR").filter(|root| !root.is_empty()).map(PathBuf::from))
+    .or_else(|| std::env::home_dir().map(|home| home.join(".local/share/bmo/data")))
+}
+
 /// The account service the warmer declares to, asks, and writes a consumer's owner to.
 #[derive(Clone)]
 pub struct Account {
@@ -70,11 +80,7 @@ impl Account {
     if token.trim().is_empty() {
       return Err(format!("The account service's token {} holds no token.", file.display()));
     }
-    let root = settings
-      .platform_data_root
-      .clone()
-      .or_else(|| std::env::var_os("BMO_DATA_DIR").filter(|root| !root.is_empty()).map(PathBuf::from))
-      .or_else(|| std::env::home_dir().map(|home| home.join(".local/share/bmo/data")))
+    let root = platform_data_root(settings)
       .ok_or("The settings name no `platform_data_root`, and the system names no home folder.")?;
     Ok(Some(Self::new(address, token.trim(), root)))
   }

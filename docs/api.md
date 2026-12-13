@@ -352,6 +352,9 @@ no brain passes both.
 - **The warmer's design is `relations.toml`** at the repository root, which the binary carries. It declares the
   file to the account service under its own key, `env/identity/cache-warmer.token` of the platform's data root,
   as it starts, asking again until the service answers; a refusal is said once.
+- **The MCP server's key.** `bmo-cache-warmer mcp`, run by a harness, asks under agency's key
+  (`env/identity/agency.token` of the platform's data root), and once more under the client's token where the
+  service refuses the key 401 or 403; with no key it asks under the token alone.
 - **A ping carries the warmer's key** as its bearer, beside the token a hook's URL may carry, so the hook can ask
   the account service that the call is the warmer's. A hook is therefore a unit the deployment trusts with it:
   only a unit holding `editor` on the consumer sets its URL.

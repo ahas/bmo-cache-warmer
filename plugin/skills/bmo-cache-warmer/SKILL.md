@@ -54,7 +54,7 @@ A tool error's text is JSON with `status`, `code` and `error`, the service's Eng
 | `invalid-clock` | `ttlMs` or `marginMs` is below 0, or `idleMs` or `pingBoundMs` is not above 0. Fix the value and call again. |
 | `invalid-kind` | `kind` is not a kebab-case word. Fix it and call again. |
 | `unknown-group` | `groupName` names no group of the consumer. Leave it out, or use a group the consumer's own service registered. |
-| `unauthorized` | The server's token is wrong. Report the sentence; do not retry. |
+| `unauthorized` or `forbidden` | Neither the server's key nor its token is taken. Report the sentence; do not retry. |
 | no `code` | The service could not be reached. Report the sentence; do not retry in a loop. |
 
 The routes behind each tool are stated in `docs/api.md` and `docs/openapi.json`, whose `x-tools` lists every

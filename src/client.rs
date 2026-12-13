@@ -68,6 +68,8 @@ fn pairs(query: &impl Serialize) -> Vec<(String, String)> {
 pub struct WarmerClient {
   address: Url,
   token: String,
+  // Presented once more where the service refuses `token`, a unit's key.
+  old_token: Option<String>,
   http: reqwest::Client,
 }
 
@@ -88,7 +90,21 @@ impl WarmerClient {
     Ok(Self {
       address,
       token: token.into(),
+      old_token: None,
       http,
+    })
+  }
+
+  /// A client of the service at `address` asking under `key`, a unit's own, and once more under `old_token`
+  /// where the service refuses the key 401 or 403 and one is given.
+  pub fn under_key(
+    address: &str,
+    key: impl Into<String>,
+    old_token: Option<String>,
+  ) -> Result<Self, ClientFailure> {
+    Ok(Self {
+      old_token,
+      ..Self::new(address, key)?
     })
   }
 
@@ -97,6 +113,13 @@ impl WarmerClient {
     let mut url = self.address.clone();
     url.path_segments_mut().expect("an http URL has a path").pop_if_empty().extend(segments);
     url
+  }
+
+  async fn sent(request: reqwest::RequestBuilder) -> Called<reqwest::Response> {
+    request
+      .send()
+      .await
+      .map_err(|why| ClientFailure::Unreached(why.without_url().to_string()))
   }
 
   // One call: its method, its path, its query and its body; the answer read as `T`, or none for a 204.
@@ -111,18 +134,20 @@ impl WarmerClient {
     if !query.is_empty() {
       url.query_pairs_mut().extend_pairs(&query);
     }
-    let mut request = self
-      .http
-      .request(method, url)
-      .bearer_auth(&self.token)
-      .header(reqwest::header::ACCEPT, "application/json");
+    let mut request = self.http.request(method, url).header(reqwest::header::ACCEPT, "application/json");
     if let Some(body) = body {
       request = request.json(body);
     }
-    let response = request
-      .send()
-      .await
-      .map_err(|why| ClientFailure::Unreached(why.without_url().to_string()))?;
+    let again = self
+      .old_token
+      .as_ref()
+      .and_then(|old| request.try_clone().map(|request| request.bearer_auth(old)));
+    let mut response = Self::sent(request.bearer_auth(&self.token)).await?;
+    if let Some(again) = again
+      && matches!(response.status(), reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN)
+    {
+      response = Self::sent(again).await?;
+    }
     let status = response.status();
     let text = response
       .text()

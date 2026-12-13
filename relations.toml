@@ -47,8 +47,8 @@ relation = "editor"
 object = "cache-warmer/pass:*"
 why = "The console runs a pass now on a person's request."
 
-# Agency's processes: the harness plugin's tools list the consumers and register and use targets under any consumer, and
-# agency's keepalive registers its own consumer.
+# Agency's processes: the harness plugin's tools list the consumers, register and use targets under any consumer and
+# read the round.
 [[relation]]
 subject = "service:agency"
 relation = "viewer"
@@ -59,7 +59,13 @@ why = "The harness plugin lists the consumers, their targets and their subjects.
 subject = "service:agency"
 relation = "editor"
 object = "cache-warmer/consumer:*"
-why = "The harness plugin registers targets and records their uses, and agency's keepalive registers its own consumer."
+why = "The harness plugin registers targets and records their uses."
+
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "cache-warmer/round:*"
+why = "The harness plugin reads the round's switch and interval."
 
 # A service that keeps prompt-cache prefixes warm registers itself as a consumer and so becomes the owner of its
 # consumer, which no other unit but a holder of the whole kind may change.
@@ -76,6 +82,6 @@ object = "cache-warmer/consumer:receiver"
 why = "The receiver's consumer registered before its owner was written has none, so the line gives the receiver it."
 
 # no relation: the warmer's pings to a consumer's hook are granted by the consumer's own declaration, the warmer's key as the bearer of each ping.
-# no relation: the bmo-cache-warmer verbs, the MCP server and the health command read the token file of the settings, a file only the account that runs the service reads; no call between two principals of the account service.
+# no relation: the health command, which a deployment runs, reads the token file of the settings, a file only the account that runs the service reads; no call between two principals of the account service. The MCP server a harness runs asks under agency's key, judged by the lines for `service:agency`, and once more under that token where the key is refused.
 # no relation: another consumer registered before its owner was written has no owner, as registering it again writes none; a holder of the whole kind may still change it.
 # no relation: the warmer's standing line in every agent's brain is declared by the brain's holder verb at deploy, the brain's own.

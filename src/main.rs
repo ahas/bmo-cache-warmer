@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bmo_cache_warmer::account_settings;
-use bmo_cache_warmer::admission::{Account, Admission};
+use bmo_cache_warmer::admission::{Account, Admission, platform_data_root};
 use bmo_cache_warmer::client::WarmerClient;
 use bmo_cache_warmer::clock::SystemClock;
 use bmo_cache_warmer::mcp::WarmerServer;
@@ -19,6 +19,7 @@ use bmo_cache_warmer::service::{self, Ended};
 use bmo_cache_warmer::settings::SettingsFile;
 use bmo_cache_warmer::snapshot::{self, Manifest};
 use bmo_cache_warmer::store::Store;
+use bmo_chain::identity_key;
 use clap::{Args, Parser, Subcommand};
 use futures_util::Stream;
 use tokio::net::TcpListener;
@@ -169,30 +170,49 @@ fn service_settings(settings: Settings) -> Result<(SocketAddr, PathBuf, PathBuf,
 /// The client a command reaches the service with.
 fn client(reach: Reach) -> Result<WarmerClient, String> {
   let file = reach.file.read()?;
-  let address = match (reach.address.filter(|address| !address.is_empty()), file.listen) {
-    (Some(address), _) => address,
-    (None, Some(listen)) => format!("http://{listen}"),
-    (None, None) => {
-      return Err(
-        "No address is given: name one with --address, or as `listen` in the settings file.".to_owned(),
-      );
-    }
-  };
-  let token = match (
-    reach.token.map(|token| token.trim().to_owned()).filter(|token| !token.is_empty()),
-    reach.token_file.or(file.token_file),
-  ) {
-    (Some(token), _) => token,
-    (None, Some(file)) => token_in(&file)?,
-    (None, None) => {
-      return Err(
-        "No token is given: name one with --token or --token-file, or as `token_file` in the settings file."
-          .to_owned(),
-      );
-    }
-  };
+  let address = address_of(&reach, &file)?;
+  let token = token_of(&reach, &file)?;
 
   WarmerClient::new(&address, token).map_err(|failure| format!("The address does not serve: {failure}."))
+}
+
+/// The MCP server's client: agency's key, whose harnesses run the server, with the token behind it where the key
+/// is refused; the token alone where no key stands.
+fn harness_client(reach: Reach) -> Result<WarmerClient, String> {
+  let file = reach.file.read()?;
+  let Some(key) = platform_data_root(&file).and_then(|root| identity_key(&root, "agency").ok()) else {
+    return client(reach);
+  };
+  let address = address_of(&reach, &file)?;
+
+  WarmerClient::under_key(&address, key, token_of(&reach, &file).ok())
+    .map_err(|failure| format!("The address does not serve: {failure}."))
+}
+
+/// The service's address: the one named, else the settings' `listen`.
+fn address_of(reach: &Reach, file: &SettingsFile) -> Result<String, String> {
+  match (reach.address.as_deref().filter(|address| !address.is_empty()), file.listen) {
+    (Some(address), _) => Ok(address.to_owned()),
+    (None, Some(listen)) => Ok(format!("http://{listen}")),
+    (None, None) => {
+      Err("No address is given: name one with --address, or as `listen` in the settings file.".to_owned())
+    }
+  }
+}
+
+/// The service's token: the one named, else the content of the file named or the settings' `token_file`.
+fn token_of(reach: &Reach, file: &SettingsFile) -> Result<String, String> {
+  match (
+    reach.token.as_deref().map(str::trim).filter(|token| !token.is_empty()),
+    reach.token_file.as_ref().or(file.token_file.as_ref()),
+  ) {
+    (Some(token), _) => Ok(token.to_owned()),
+    (None, Some(file)) => token_in(file),
+    (None, None) => Err(
+      "No token is given: name one with --token or --token-file, or as `token_file` in the settings file."
+        .to_owned(),
+    ),
+  }
 }
 
 /// Opens the store, binds the port, starts the ticker and serves the routes until SIGTERM or SIGINT, then
@@ -263,9 +283,10 @@ fn signals() -> Result<impl Stream<Item = ()>, String> {
 
 /// Serves the MCP server until its harness closes standard input.
 async fn mcp(reach: Reach) -> Result<(), String> {
-  let running = rmcp::ServiceExt::serve(WarmerServer::new(client(reach)?), rmcp::transport::stdio())
-    .await
-    .map_err(|why| format!("The MCP session did not start: {why}."))?;
+  let running =
+    rmcp::ServiceExt::serve(WarmerServer::new(harness_client(reach)?), rmcp::transport::stdio())
+      .await
+      .map_err(|why| format!("The MCP session did not start: {why}."))?;
 
   running
     .waiting()

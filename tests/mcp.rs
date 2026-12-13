@@ -5,12 +5,15 @@
 use crate::fixtures;
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use bmo_cache_warmer::admission::{Account, Admission};
 use bmo_cache_warmer::client::{ClientFailure, WarmerClient};
 use bmo_cache_warmer::mcp::{ToolFailure, tools};
-use bmo_cache_warmer::routes::router;
+use bmo_cache_warmer::routes::{router, router_admitting};
+use fixtures::account::Account as StandIn;
 use fixtures::{NOW, warmer};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -114,8 +117,8 @@ async fn a_service_nobody_listens_on_is_an_error_with_no_code() {
   assert!(failure.content().get("code").is_none());
 }
 
-/// The binary started as `mcp` with these arguments, spoken to over pipes.
-fn started(arguments: &[&str]) -> Child {
+/// The binary started as `mcp` with these arguments, spoken to over pipes, over the platform's data root given.
+fn started(arguments: &[&str], data_root: &Path) -> Child {
   Command::new(env!("CARGO_BIN_EXE_bmo-cache-warmer"))
     .arg("mcp")
     .args(arguments)
@@ -123,6 +126,7 @@ fn started(arguments: &[&str]) -> Child {
     .env_remove("CACHE_WARMER_TOKEN_FILE")
     .env_remove("CACHE_WARMER_ADDRESS")
     .env_remove("CACHE_WARMER_SETTINGS")
+    .env("BMO_DATA_DIR", data_root)
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
@@ -146,7 +150,8 @@ fn ended(child: &mut Child) -> Option<i32> {
 
 #[test]
 fn the_server_lists_exactly_the_six_tools_to_a_harness() {
-  let mut child = started(&["--token", "t", "--address", "http://[::1]:1"]);
+  let root = tempfile::tempdir().unwrap();
+  let mut child = started(&["--token", "t", "--address", "http://[::1]:1"], root.path());
   let mut input = child.stdin.take().unwrap();
   let mut output = BufReader::new(child.stdout.take().unwrap());
   let say = |input: &mut std::process::ChildStdin, message: Value| {
@@ -185,7 +190,8 @@ fn the_server_lists_exactly_the_six_tools_to_a_harness() {
 
 #[test]
 fn the_server_does_not_start_without_a_token() {
-  let mut child = started(&["--address", "http://[::1]:1"]);
+  let root = tempfile::tempdir().unwrap();
+  let mut child = started(&["--address", "http://[::1]:1"], root.path());
   drop(child.stdin.take());
 
   assert_eq!(ended(&mut child), Some(1));
@@ -196,11 +202,87 @@ fn the_server_does_not_start_without_a_token() {
 
 #[test]
 fn the_server_does_not_start_without_an_address() {
-  let mut child = started(&["--token", "t"]);
+  let root = tempfile::tempdir().unwrap();
+  let mut child = started(&["--token", "t"], root.path());
   drop(child.stdin.take());
 
   assert_eq!(ended(&mut child), Some(1));
   let mut said = String::new();
   std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
   assert!(said.starts_with("No address is given"), "{said}");
+}
+
+/// The platform's data root holding `key` as the unit's of this namespace.
+fn holding(namespace: &str, key: &str) -> tempfile::TempDir {
+  let root = tempfile::tempdir().unwrap();
+  std::fs::create_dir_all(root.path().join("env/identity")).unwrap();
+  std::fs::write(root.path().join(format!("env/identity/{namespace}.token")), format!("{key}\n")).unwrap();
+  root
+}
+
+/// The answer of one call of `warmer_round` by the binary, started over a data root holding `key` as agency's.
+fn round_under(address: &str, key: &str) -> Value {
+  let root = holding("agency", key);
+  let mut child = started(&["--token", TOKEN, "--address", address], root.path());
+  let mut input = child.stdin.take().unwrap();
+  let mut output = BufReader::new(child.stdout.take().unwrap());
+  for ask in [
+    json!({
+      "jsonrpc": "2.0", "id": 1, "method": "initialize",
+      "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "tester", "version": "1" } },
+    }),
+    json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+    json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "warmer_round", "arguments": {} } }),
+  ] {
+    writeln!(input, "{ask}").and_then(|()| input.flush()).expect("the server reads");
+  }
+  let answer = loop {
+    let mut line = String::new();
+    assert!(
+      output.read_line(&mut line).expect("the server answers") > 0,
+      "the server closed its output"
+    );
+    let answer: Value = serde_json::from_str(&line).expect("an answer is JSON");
+    if answer["id"] == 2 {
+      break answer["result"].clone();
+    }
+  };
+
+  drop(input);
+  assert_eq!(ended(&mut child), Some(0));
+  answer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_asks_under_agencys_key_and_once_more_under_the_token_where_it_is_refused() {
+  let account = StandIn::stand(&[("key-agency", "agency"), ("key-warmer", "cache-warmer")]).await;
+  let own = holding("cache-warmer", "key-warmer");
+  let keyed = Account::new(&account.address, "account-token", own.path().to_path_buf());
+  keyed.declare_in_background(|_| {});
+  account.declaration().await;
+  let (_dir, warmer, _clock) = warmer().await;
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let app = router_admitting(warmer, TOKEN, Admission::new(Some(keyed)));
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  // The key taken, then the key refused with the token behind it.
+  for key in ["key-agency", "key-unknown"] {
+    let address = address.clone();
+    let answer = tokio::task::spawn_blocking(move || round_under(&address, key)).await.unwrap();
+    assert_eq!(answer["structuredContent"]["intervalMs"], json!(60_000), "{key}: {answer}");
+  }
+
+  let asked: Vec<(Value, Value)> = account
+    .checks()
+    .into_iter()
+    .map(|check| (check["key"].clone(), check["object"].clone()))
+    .collect();
+  assert_eq!(
+    asked,
+    [
+      (json!("key-agency"), json!("cache-warmer/round:root")),
+      (json!("key-unknown"), json!("cache-warmer/round:root")),
+    ]
+  );
 }
