@@ -183,6 +183,7 @@ fn the_server_lists_exactly_the_six_tools_to_a_harness() {
       .iter()
       .all(|tool| tool["inputSchema"]["type"] == "object" && tool["outputSchema"].is_object())
   );
+  assert_definitions_used(tools);
 
   drop(input);
   assert_eq!(ended(&mut child), Some(0));
@@ -285,4 +286,54 @@ async fn the_server_asks_under_agencys_key_and_once_more_under_the_token_where_i
       (json!("key-unknown"), json!("cache-warmer/round:root")),
     ]
   );
+}
+
+/// Every definition a listed schema carries is reached from outside the definitions, and every reference lands on one.
+fn assert_definitions_used(tools: &[Value]) {
+  for tool in tools {
+    let name = tool["name"].as_str().expect("a tool has a name");
+
+    for side in ["inputSchema", "outputSchema"] {
+      let schema = &tool[side];
+      let definitions = schema["$defs"].as_object().cloned().unwrap_or_default();
+      let mut body = schema.clone();
+
+      body.as_object_mut().expect("a schema is an object").remove("$defs");
+
+      let mut pending = Vec::new();
+      let mut reached = std::collections::BTreeSet::new();
+
+      collect_references(&body, &mut pending);
+
+      while let Some(reference) = pending.pop() {
+        let key = reference
+          .strip_prefix("#/$defs/")
+          .unwrap_or_else(|| panic!("{name} {side}: {reference} stands outside the definitions"));
+        let definition = definitions
+          .get(key)
+          .unwrap_or_else(|| panic!("{name} {side}: {reference} has no definition"));
+
+        if reached.insert(key.to_owned()) {
+          collect_references(definition, &mut pending);
+        }
+      }
+
+      let unused: Vec<&String> = definitions.keys().filter(|key| !reached.contains(*key)).collect();
+
+      assert!(unused.is_empty(), "{name} {side} carries definitions it does not use: {unused:?}");
+    }
+  }
+}
+
+fn collect_references(value: &Value, found: &mut Vec<String>) {
+  match value {
+    Value::Object(object) => {
+      if let Some(Value::String(reference)) = object.get("$ref") {
+        found.push(reference.clone());
+      }
+      object.values().for_each(|value| collect_references(value, found));
+    }
+    Value::Array(values) => values.iter().for_each(|value| collect_references(value, found)),
+    _ => {}
+  }
 }
