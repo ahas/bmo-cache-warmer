@@ -20,12 +20,12 @@ with no dependency.
 | `examples/` | The program that prints the OpenAPI document the repository keeps |
 | `plugin/` | The harness plugin's skill |
 | `policy/` | The warmer's own fixed numbers, as a TOML file built into the binary |
-| `tests/` | The repository checks and the service's tests |
-| `deploy/` | The service's systemd user unit, which a deployment links from the deploy tree |
+| `tests/` | The service's tests |
+| `deploy/` | The service's systemd user unit, which a deployment links from the deploy tree, and its standing line in agents' brains, `brain-holder.toml` |
 | `docs/` | The canonical statements of what the service does, and its OpenAPI document |
 
-At the root stand the workspace's Cargo manifest, which is also the service package's, the version,
-`testbed.toml` with its Korean ledger, `install.toml`, `rustfmt.toml`, `CLAUDE.md` and the MIT licence in `LICENSE`.
+At the root stand the workspace's Cargo manifest, which is also the service package's,
+`testbed.toml` with its Korean ledger, `install.toml`, `relations.toml`, `rustfmt.toml`, `CLAUDE.md` and the MIT licence in `LICENSE`.
 
 ## Documents
 

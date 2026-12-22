@@ -534,9 +534,9 @@ What a snapshot holds and how it is judged is `docs/store.md`, ã€ŒThe snapshotã€
   to a kill.
 
 The unit in `deploy/systemd/`, the testbed declaration's `[deploy]` table and the install declaration
-state these. Tests in `tests/` hold the unit and the health to the release's settings and no address of
-their own, the deployment's settings and the install's to one store and token file, the health to the
-address its settings name, and the backup to the unit's binary and the settings' store.
+state these. Tests in `tests/` hold the deployment's settings and the install's to one store and token
+file, the health to the address its settings name, and the backup to the release's binary and the
+settings' store.
 
 ## What stays the consumer's
 

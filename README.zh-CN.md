@@ -17,11 +17,11 @@
 | `examples/` | 输出仓库所保存的 OpenAPI 文档的程序 |
 | `plugin/` | 编码工具插件的技能 |
 | `policy/` | 预热器自身的固定数值,是一个编译进二进制的 TOML 文件 |
-| `tests/` | 仓库检查和服务测试 |
-| `deploy/` | 服务的 systemd 用户单元,部署时从部署树链接 |
+| `tests/` | 服务测试 |
+| `deploy/` | 服务的 systemd 用户单元(部署时从部署树链接),以及常驻于代理大脑中的提示语 `brain-holder.toml` |
 | `docs/` | 关于服务行为的权威文档,以及 OpenAPI 文档 |
 
-根目录下有工作区的 Cargo 清单(同时也是服务包的清单)、版本文件、附带韩语台账的 `testbed.toml`、`install.toml`、`rustfmt.toml`、
+根目录下有工作区的 Cargo 清单(同时也是服务包的清单)、附带韩语台账的 `testbed.toml`、`install.toml`、`relations.toml`、`rustfmt.toml`、
 `CLAUDE.md`,以及 `LICENSE` 中的 MIT 许可证。
 
 ## 文档

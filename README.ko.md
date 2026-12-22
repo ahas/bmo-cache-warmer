@@ -18,12 +18,12 @@
 | `examples/` | 저장소가 보관하는 OpenAPI 문서를 출력하는 프로그램 |
 | `plugin/` | 하네스 플러그인의 스킬 |
 | `policy/` | 워머 고유의 고정 수치. 바이너리에 내장되는 TOML 파일입니다 |
-| `tests/` | 저장소 검사와 서비스 테스트 |
-| `deploy/` | 서비스의 systemd 사용자 유닛. 배포 시 배포 트리에서 링크됩니다 |
+| `tests/` | 서비스 테스트 |
+| `deploy/` | 서비스의 systemd 사용자 유닛(배포 시 배포 트리에서 링크됩니다)과, 에이전트의 브레인에 상시로 두는 안내 문구 `brain-holder.toml` |
 | `docs/` | 서비스가 하는 일에 대한 정본 문서와 OpenAPI 문서 |
 
-루트에는 서비스 패키지의 매니페스트이기도 한 워크스페이스 Cargo 매니페스트, 버전, 한국어 대장을 갖춘 `testbed.toml`,
-`install.toml`, `rustfmt.toml`, `CLAUDE.md`, 그리고 `LICENSE`의 MIT 라이선스가 있습니다.
+루트에는 서비스 패키지의 매니페스트이기도 한 워크스페이스 Cargo 매니페스트, 한국어 대장을 갖춘 `testbed.toml`,
+`install.toml`, `relations.toml`, `rustfmt.toml`, `CLAUDE.md`, 그리고 `LICENSE`의 MIT 라이선스가 있습니다.
 
 ## 문서
 

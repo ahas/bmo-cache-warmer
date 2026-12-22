@@ -19,12 +19,12 @@
 | `examples/` | リポジトリが保持する OpenAPI ドキュメントを出力するプログラム |
 | `plugin/` | ハーネスプラグインのスキル |
 | `policy/` | ウォーマー固有の固定値。バイナリに組み込まれる TOML ファイルです |
-| `tests/` | リポジトリのチェックとサービスのテスト |
-| `deploy/` | サービスの systemd ユーザーユニット。デプロイ時にデプロイツリーからリンクされます |
+| `tests/` | サービスのテスト |
+| `deploy/` | サービスの systemd ユーザーユニット(デプロイ時にデプロイツリーからリンクされます)と、エージェントのブレインに常駐する案内文 `brain-holder.toml` |
 | `docs/` | サービスの動作についての正典となる文書と、OpenAPI ドキュメント |
 
-ルートには、サービスパッケージのマニフェストを兼ねるワークスペースの Cargo マニフェスト、バージョン、韓国語台帳を伴う
-`testbed.toml`、`install.toml`、`rustfmt.toml`、`CLAUDE.md`、そして `LICENSE` の MIT ライセンスが置かれています。
+ルートには、サービスパッケージのマニフェストを兼ねるワークスペースの Cargo マニフェスト、韓国語台帳を伴う
+`testbed.toml`、`install.toml`、`relations.toml`、`rustfmt.toml`、`CLAUDE.md`、そして `LICENSE` の MIT ライセンスが置かれています。
 
 ## ドキュメント
 

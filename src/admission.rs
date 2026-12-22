@@ -1,5 +1,5 @@
 //! Who may call the routes and who a ping is from (docs/api.md, "Access"): the bearer token, which every route
-//! has taken until now, and the key of a unit, whose relation to the route's object the account service
+//! takes, and the key of a unit, whose relation to the route's object the account service
 //! answers. The warmer's own key goes to a hook with each ping, so a hook knows the call is the warmer's.
 
 use std::path::PathBuf;
