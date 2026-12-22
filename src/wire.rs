@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::store;
+pub use crate::store::Outcome;
 
 /// A list's page size where none is asked for, and the most one page holds.
 pub const PAGE_SIZE: u32 = 100;
@@ -170,27 +171,6 @@ pub struct GroupBody {
   pub limit: u32,
 }
 
-/// What an attempt answered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Outcome {
-  Warmed,
-  Busy,
-  Skipped,
-  Failed,
-}
-
-impl From<store::Outcome> for Outcome {
-  fn from(outcome: store::Outcome) -> Self {
-    match outcome {
-      store::Outcome::Warmed => Self::Warmed,
-      store::Outcome::Busy => Self::Busy,
-      store::Outcome::Skipped => Self::Skipped,
-      store::Outcome::Failed => Self::Failed,
-    }
-  }
-}
-
 /// A target's last attempt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -205,7 +185,7 @@ impl From<store::Attempt> for LastAttempt {
   fn from(attempt: store::Attempt) -> Self {
     Self {
       at: attempt.at,
-      outcome: attempt.outcome.into(),
+      outcome: attempt.outcome,
       code: attempt.code,
       reason: attempt.reason,
     }

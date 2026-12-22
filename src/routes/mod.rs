@@ -1,38 +1,34 @@
 //! The served routes (docs/api.md, "Routes" and "Events"): the warmer's store, switches and pass over
 //! HTTP behind the bearer token, every refusal in the one shape `refusal` gives, and the event stream.
 
+mod access;
+mod events;
 mod refusal;
 
-use std::collections::{HashMap, VecDeque};
-use std::convert::Infallible;
 use std::sync::Arc;
-use std::time::Duration;
 
-use axum::extract::{MatchedPath, Query, RawPathParams, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::middleware::{self, Next};
-use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use futures_util::{Stream, StreamExt};
 use serde::Serialize;
 
-use crate::admission::{Admission, Denial, need_of};
+use crate::admission::Admission;
 use crate::pass::Warmer;
 use crate::schedule::Clocks;
-use crate::store::{Paging, Pause, Registration, RoundChange, StoreError, StoredEvent, SubjectChange};
+use crate::store::{Paging, Pause, Registration, RoundChange, StoreError, SubjectChange};
 use crate::wire::{
-  self, ConsumerBody, EventQuery, GroupBody, ListQuery, MOST_PAGE_SIZE, PAGE_SIZE, Page, PassBody,
-  RoundPatch, SubjectPatch, TargetBody, TargetKey, TargetQuery, TargetUse, UseBody,
+  self, ConsumerBody, GroupBody, ListQuery, MOST_PAGE_SIZE, PAGE_SIZE, Page, PassBody, RoundPatch,
+  SubjectPatch, TargetBody, TargetKey, TargetQuery, TargetUse, UseBody,
 };
 use crate::words::is_kind;
 
+use access::{authorize, bearer};
+use events::events;
 pub use refusal::Refusal;
 use refusal::{Body, Names, Narrowed, checked_name};
-
-/// How often the stream says it is still there.
-const KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 /// What every route stands on: the warmer, the token a request may carry and what admits a key.
 #[derive(Clone)]
@@ -40,13 +36,6 @@ struct Served {
   warmer: Arc<Warmer>,
   token: Arc<str>,
   admission: Admission,
-}
-
-/// What a request carries to be let in: the service's token, or a key still to be asked of the account service.
-#[derive(Clone)]
-enum Credential {
-  Token,
-  Key(String),
 }
 
 type Shared = State<Served>;
@@ -79,88 +68,6 @@ pub fn router(warmer: Arc<Warmer>, token: &str, admission: Admission) -> Router 
     .method_not_allowed_fallback(no_route)
     .layer(middleware::from_fn_with_state(served.clone(), bearer))
     .with_state(served)
-}
-
-// Every request's bearer, refused where it is missing, and where it is not the token and no account service is
-// named to take it as a key.
-async fn bearer(State(served): Shared, mut request: Request, next: Next) -> Response {
-  let given = request
-    .headers()
-    .get(header::AUTHORIZATION)
-    .and_then(|value| value.to_str().ok())
-    .and_then(|value| value.strip_prefix("Bearer "))
-    .map(str::to_owned);
-
-  let credential = match given {
-    Some(token) if token == *served.token => Credential::Token,
-    Some(key) if served.admission.names_account() => Credential::Key(key),
-    Some(_) => {
-      return Refusal::new(
-        StatusCode::UNAUTHORIZED,
-        "unauthorized",
-        "The bearer token is not the service's.",
-      )
-      .into_response();
-    }
-    None => {
-      return Refusal::new(
-        StatusCode::UNAUTHORIZED,
-        "unauthorized",
-        "The request carries no bearer token.",
-      )
-      .into_response();
-    }
-  };
-  request.extensions_mut().insert(credential);
-
-  next.run(request).await
-}
-
-// A key is let in to a route only where its unit holds the relation the route asks: `viewer` for a read and
-// `editor` for any other method, on the consumer the path or the query names, or on the kind as a whole.
-async fn authorize(
-  State(served): Shared,
-  matched: MatchedPath,
-  params: RawPathParams,
-  request: Request,
-  next: Next,
-) -> Response {
-  let Some(Credential::Key(key)) = request.extensions().get::<Credential>().cloned() else {
-    return next.run(request).await;
-  };
-  let named = params
-    .iter()
-    .find(|(name, _)| *name == "consumerName")
-    .map(|(_, value)| value.to_owned());
-  let consumer = named.or_else(|| {
-    Query::<HashMap<String, String>>::try_from_uri(request.uri())
-      .ok()
-      .and_then(|query| query.0.get("consumerName").cloned())
-  });
-  let need = need_of(request.method(), matched.as_str(), consumer.as_deref());
-  let unregistered = match &need.registers {
-    Some(name) => match served.warmer.store().hook_url(name).await {
-      Ok(hook) => hook.is_none(),
-      Err(error) => return Refusal::from(error).into_response(),
-    },
-    None => false,
-  };
-
-  match served.admission.admit_key(&key, &need, unregistered).await {
-    Ok(()) => next.run(request).await,
-    Err(Denial::Forbidden) => Refusal::new(
-      StatusCode::FORBIDDEN,
-      "forbidden",
-      "The key is no unit's, or its unit holds no relation to this route.",
-    )
-    .into_response(),
-    Err(Denial::Unchecked(why)) => Refusal::new(
-      StatusCode::SERVICE_UNAVAILABLE,
-      "not-ready",
-      format!("The key could not be checked: {why}."),
-    )
-    .into_response(),
-  }
 }
 
 fn answer(status: StatusCode, body: &impl Serialize) -> Response {
@@ -431,119 +338,6 @@ async fn run_pass(State(served): Shared, Body(body): Body<PassBody>) -> Answer {
   let pass = served.warmer.pass(body.idle_override_ms).await?;
 
   Ok(answer(StatusCode::CREATED, &pass))
-}
-
-/// An event as the stream and the page carry it.
-fn event_of(stored: StoredEvent) -> wire::Event {
-  wire::Event {
-    id: stored.id,
-    kind: stored.kind,
-    at: stored.at,
-    data: stored.data,
-  }
-}
-
-async fn events(
-  State(served): Shared,
-  headers: HeaderMap,
-  Narrowed(query): Narrowed<EventQuery>,
-) -> Answer {
-  let warmer = served.warmer.clone();
-  let resumed = headers
-    .get("last-event-id")
-    .map(|value| value.to_str().ok().and_then(|value| value.trim().parse::<i64>().ok()))
-    .map(|read| read.ok_or_else(|| Refusal::bad_request("The Last-Event-ID is not an event number.")))
-    .transpose()?;
-  let cursor = query.after.or(resumed);
-  let kinds: Vec<String> = query
-    .kinds
-    .as_deref()
-    .map(|kinds| {
-      kinds
-        .split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect()
-    })
-    .unwrap_or_default();
-  // A reader with no cursor starts at the window; one whose cursor stands before it has lost events.
-  let first_kept = warmer.store().first_kept_event().await?;
-  let after = cursor.unwrap_or(first_kept - 1);
-  if after.saturating_add(1) < first_kept {
-    return Err(Refusal::new(
-      StatusCode::GONE,
-      "gone",
-      "The events past that number are no longer kept; read the collections again.",
-    ));
-  }
-
-  let wants_page = headers
-    .get(header::ACCEPT)
-    .and_then(|value| value.to_str().ok())
-    .is_some_and(|accept| accept.contains("application/json"));
-  if wants_page {
-    let page = paging(Some(after), query.limit)?;
-    let rows = warmer.store().events(page.after, &kinds, page.limit).await?;
-    return Ok(answer(StatusCode::OK, &Page::of(rows, event_of)));
-  }
-
-  Ok(
-    Sse::new(stream(warmer, after, kinds))
-      .keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
-      .into_response(),
-  )
-}
-
-/// What the stream holds between the events it sends.
-struct Reading {
-  warmer: Arc<Warmer>,
-  after: i64,
-  kinds: Vec<String>,
-  ready: VecDeque<wire::Event>,
-  published: tokio::sync::watch::Receiver<i64>,
-}
-
-/// The events past `after`, then each one as it is published, for as long as the reader stays and the
-/// service does not stop; a reader resumes from the last number it read.
-fn stream(
-  warmer: Arc<Warmer>,
-  after: i64,
-  kinds: Vec<String>,
-) -> impl Stream<Item = Result<SseEvent, Infallible>> {
-  let published = warmer.published();
-  let stopped = warmer.stop().begun();
-  let reading = Reading {
-    warmer,
-    after,
-    kinds,
-    ready: VecDeque::new(),
-    published,
-  };
-
-  futures_util::stream::unfold(reading, |mut reading| async move {
-    loop {
-      if let Some(event) = reading.ready.pop_front() {
-        let sent = SseEvent::default()
-          .id(event.id.to_string())
-          .event(event.kind.clone())
-          .json_data(&event)
-          .unwrap_or_else(|_| SseEvent::default().comment("an event did not write"));
-        return Some((Ok(sent), reading));
-      }
-      reading.published.borrow_and_update();
-      match reading.warmer.store().events(reading.after, &reading.kinds, PAGE_SIZE).await {
-        Ok(rows) if !rows.items.is_empty() => {
-          reading.after = rows.items.last().map_or(reading.after, |last| last.id);
-          reading.ready.extend(rows.items.into_iter().map(event_of));
-        }
-        // A store that cannot be read ends the stream; the reader resumes from the last number it read.
-        Err(_) => return None,
-        Ok(_) => reading.published.changed().await.ok()?,
-      }
-    }
-  })
-  .take_until(stopped)
 }
 
 async fn no_route() -> Refusal {
