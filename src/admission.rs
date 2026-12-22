@@ -183,7 +183,7 @@ pub enum Denial {
 }
 
 /// What admits a key: the account service where one is named.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Admission {
   account: Option<Account>,
 }
@@ -191,11 +191,6 @@ pub struct Admission {
 impl Admission {
   pub fn new(account: Option<Account>) -> Self {
     Self { account }
-  }
-
-  /// No account service: the token alone admits a call.
-  pub fn standalone() -> Self {
-    Self::default()
   }
 
   /// Whether an account service is named, so a bearer that is not the token is taken as a key.

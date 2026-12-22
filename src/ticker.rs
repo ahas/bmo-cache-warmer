@@ -65,8 +65,8 @@ impl Beat {
     self.changed.notify_one();
   }
 
-  /// The pass due at `due` has run: the next comes an interval after `due`, or at once where the pass ran
-  /// past that.
+  /// The pass due at `due` has started: the next comes an interval after `due`, or at once where that has
+  /// passed.
   fn passed(&self, due: Instant) {
     let mut times = self.times();
     times.last = Some(due);
@@ -74,15 +74,10 @@ impl Beat {
   }
 }
 
-/// Runs `pass` whenever `beat` says the next is due. Each pass is awaited before the next is taken, so one
-/// that outruns its interval puts the next off until it ends, and the passes it missed are not run to
-/// catch up: the next comes at once and the rest a whole interval apart from it. A new interval taken
-/// while it waits moves the wait.
-pub async fn run_ticks<P, F>(beat: &Beat, mut pass: P) -> !
-where
-  P: FnMut() -> F,
-  F: Future<Output = ()>,
-{
+/// Runs `pass` whenever `beat` says the next is due; `pass` starts its work and returns. Beats missed
+/// while the ticker was late are not run to catch up: the next comes at once and the rest a whole interval
+/// apart from it. A new interval taken while it waits moves the wait.
+pub async fn run_ticks(beat: &Beat, mut pass: impl FnMut()) -> ! {
   loop {
     let due = beat.next();
     let changed = beat.changed.notified();
@@ -90,7 +85,7 @@ where
       () = sleep_until(due) => {}
       () = changed => continue,
     }
-    pass().await;
+    pass();
     beat.passed(due);
   }
 }
@@ -110,7 +105,6 @@ pub async fn warm(warmer: Arc<Warmer>) {
           eprintln!("A pass ended early. {error}");
         }
       });
-      std::future::ready(())
     }) => match never {},
     () = warmer.stop().begun() => {}
   }

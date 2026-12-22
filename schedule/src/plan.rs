@@ -1,5 +1,5 @@
 //! Which targets a pass pings, and in what order (docs/warming.md, 「Groups」): each candidate due by its
-//! switch, its pause, the round and its clocks, by rank, in groups up to their limit.
+//! switch, its pause and its clocks, by rank, in groups up to their limit.
 
 use super::clocks::{Clocks, Record};
 
@@ -31,17 +31,12 @@ pub struct Pass {
   pub now: i64,
   /// Used instead of `idle_ms` for every target that honours it.
   pub idle_override_ms: Option<i64>,
-  /// Whether the round is stopped.
-  pub stopped: bool,
 }
 
 impl Candidate {
-  /// Whether the target is due in this pass: on, not paused, the round running, and due by its clocks.
+  /// Whether the target is due in this pass: on, not paused, and due by its clocks.
   pub fn is_due(&self, pass: &Pass) -> bool {
-    self.on
-      && !self.paused
-      && !pass.stopped
-      && self.clocks.due(&self.record, pass.now, pass.idle_override_ms)
+    self.on && !self.paused && self.clocks.due(&self.record, pass.now, pass.idle_override_ms)
   }
 
   /// When the target is next due, for the list: none while it is off or paused.
@@ -64,12 +59,8 @@ impl Candidate {
 /// The targets a pass pings, as indexes into `candidates`, in the order it pings them. Targets go by
 /// rank, then consumer, then target name. A group goes, together, where its first target stands in that
 /// order; of its due targets the oldest touch goes first, a target never touched oldest of all, up to the
-/// group's limit. A stopped round pings nothing.
+/// group's limit.
 pub fn plan(candidates: &[Candidate], pass: &Pass) -> Vec<usize> {
-  if pass.stopped {
-    return Vec::new();
-  }
-
   let mut order: Vec<usize> = (0..candidates.len()).collect();
   order.sort_by(|&a, &b| {
     let (a, b) = (&candidates[a], &candidates[b]);

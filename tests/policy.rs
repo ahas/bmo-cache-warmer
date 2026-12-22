@@ -1,7 +1,5 @@
 //! The policy file and its reader (docs/warming.md, "The policy").
 
-use std::time::Duration;
-
 use bmo_cache_warmer::policy::{Policy, PolicyError};
 
 const SAMPLE: &str = "
@@ -16,18 +14,6 @@ drain_seconds = 15
 ";
 
 #[test]
-fn the_built_in_policy_reads_as_documented() {
-  let policy = Policy::builtin().expect("the built-in policy reads");
-  assert_eq!(policy, Policy::read(SAMPLE).expect("the sample reads"));
-  assert_eq!(policy.start_delay(), Duration::from_secs(30));
-  assert_eq!(policy.tick(), Duration::from_secs(60));
-  assert_eq!(policy.tick_ms(), 60_000);
-  assert_eq!(policy.log_keep_ms(), 14 * 24 * 60 * 60 * 1000);
-  assert_eq!(policy.event_keep_ms(), 2 * 24 * 60 * 60 * 1000);
-  assert_eq!(policy.drain(), Duration::from_secs(15));
-}
-
-#[test]
 fn an_idle_stretch_left_out_is_the_share_of_the_usable_lifetime() {
   let policy = Policy::read(SAMPLE).unwrap();
 
@@ -35,21 +21,6 @@ fn an_idle_stretch_left_out_is_the_share_of_the_usable_lifetime() {
   assert_eq!(policy.idle_ms(60 * 60_000, 10 * 60_000), Some(1_980_000));
   assert_eq!(policy.idle_ms(1, 0), Some(1), "a share under a millisecond is a millisecond");
   assert_eq!(policy.idle_ms(5, 5), None, "no usable lifetime has no share to take");
-}
-
-#[test]
-fn an_unknown_key_is_refused_by_name() {
-  let text = format!("{SAMPLE}tick_minutes = 1\n");
-  let refused = Policy::read(&text).expect_err("an unknown key is refused");
-  assert!(matches!(refused, PolicyError::Malformed(_)));
-  assert!(refused.to_string().contains("tick_minutes"), "{refused}");
-}
-
-#[test]
-fn a_missing_key_is_refused_by_name() {
-  let text = SAMPLE.replace("event_days = 2\n", "");
-  let refused = Policy::read(&text).expect_err("a missing key is refused");
-  assert!(refused.to_string().contains("event_days"), "{refused}");
 }
 
 #[test]

@@ -248,7 +248,7 @@ async fn serve(
   }
   let warmer = Arc::new(warmer);
   let drain = warmer.policy().drain();
-  let ended = service::serve_admitting(listener, warmer, &token, Admission::new(account), signals, drain)
+  let ended = service::serve(listener, warmer, &token, Admission::new(account), signals, drain)
     .await
     .map_err(|error| format!("The service stopped serving: {error}."))?;
 

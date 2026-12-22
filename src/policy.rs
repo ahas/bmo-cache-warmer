@@ -68,13 +68,9 @@ impl Policy {
     Duration::from_secs(self.start_delay_seconds)
   }
 
-  pub fn tick(&self) -> Duration {
-    Duration::from_secs(self.tick_seconds)
-  }
-
   /// The round's interval while none is set, in milliseconds.
   pub fn tick_ms(&self) -> i64 {
-    millis(self.tick())
+    i64::try_from(self.tick_seconds).unwrap_or(i64::MAX).saturating_mul(1000)
   }
 
   /// A registration's idle stretch where it states none: the policy's share of its usable lifetime, at
@@ -99,8 +95,4 @@ impl Policy {
   pub fn event_keep_ms(&self) -> i64 {
     i64::try_from(self.event_days).unwrap_or(i64::MAX).saturating_mul(DAY_MS)
   }
-}
-
-fn millis(span: Duration) -> i64 {
-  i64::try_from(span.as_millis()).unwrap_or(i64::MAX)
 }

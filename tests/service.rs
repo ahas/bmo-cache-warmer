@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode as Status;
 use axum::routing::post;
+use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::service::{Ended, serve};
 use bmo_cache_warmer::store::Outcome;
@@ -73,7 +74,7 @@ async fn running(hook_url: &str, drain: Duration) -> Running {
       let signalled = futures_util::stream::once(async {
         let _ = signalled.await;
       });
-      serve(listener, warmer, TOKEN, signalled, drain).await
+      serve(listener, warmer, TOKEN, Admission::new(None), signalled, drain).await
     }
   });
 

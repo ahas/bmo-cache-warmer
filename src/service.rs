@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 
 use crate::admission::Admission;
 use crate::pass::Warmer;
-use crate::routes::router_admitting;
+use crate::routes::router;
 use crate::ticker::warm;
 
 /// How a stop ended.
@@ -24,23 +24,12 @@ pub enum Ended {
   Cut,
 }
 
-/// Serves the routes on `listener` behind `token` and runs the ticker, until the first of `signals` comes
-/// or serving fails; then begins the warmer's stop, so the port closes, the ticker starts no pass and every
-/// line ends before its next ping, and waits for the calls, pings and passes in flight to finish, up to
-/// `drain` or the next of `signals`, whichever comes first. Signals that end leave the drain to its
-/// deadline.
+/// Serves the routes on `listener` behind `token`, or a key admitted where `admission` finds its unit
+/// holding the relation the route asks, and runs the ticker, until the first of `signals` comes or serving
+/// fails; then begins the warmer's stop, so the port closes, the ticker starts no pass and every line ends
+/// before its next ping, and waits for the calls, pings and passes in flight to finish, up to `drain` or the
+/// next of `signals`, whichever comes first. Signals that end leave the drain to its deadline.
 pub async fn serve(
-  listener: TcpListener,
-  warmer: Arc<Warmer>,
-  token: &str,
-  signals: impl Stream<Item = ()>,
-  drain: Duration,
-) -> io::Result<Ended> {
-  serve_admitting(listener, warmer, token, Admission::standalone(), signals, drain).await
-}
-
-/// `serve`, a key admitted where `admission` finds its unit holding the relation the route asks, beside `token`.
-pub async fn serve_admitting(
   listener: TcpListener,
   warmer: Arc<Warmer>,
   token: &str,
@@ -50,7 +39,7 @@ pub async fn serve_admitting(
 ) -> io::Result<Ended> {
   let served = async {
     // Both roads answer this router: the address configured, and the machine's socket beside its port.
-    let ended = bmo_app_transport::serving(listener, router_admitting(warmer.clone(), token, admission))
+    let ended = bmo_app_transport::serving(listener, router(warmer.clone(), token, admission))
       .with_graceful_shutdown(warmer.stop().begun())
       .await;
     // Serving that ends of itself stops the rest too, so the drain below still ends.

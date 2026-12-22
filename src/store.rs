@@ -450,11 +450,6 @@ impl Store {
     Ok(Self { db })
   }
 
-  /// The connection under the store, for the migrations' own tests.
-  pub fn connection(&self) -> &DatabaseConnection {
-    &self.db
-  }
-
   async fn transaction(&self) -> Result<DatabaseTransaction, StoreError> {
     Ok(self.db.begin().await?)
   }

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use bmo_cache_warmer::admission::{Account, Admission};
 use bmo_cache_warmer::client::{ClientFailure, WarmerClient};
 use bmo_cache_warmer::mcp::{ToolFailure, tools};
-use bmo_cache_warmer::routes::{router, router_admitting};
+use bmo_cache_warmer::routes::router;
 use fixtures::account::Account as StandIn;
 use fixtures::{NOW, warmer};
 use serde_json::{Value, json};
@@ -35,7 +35,7 @@ async fn called(calls: Vec<(&'static str, Value)>) -> Vec<Result<Value, ToolFail
   warmer.store().put_consumer("alpha", "http://[::1]:1/ping", NOW).await.unwrap();
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
-  let app = router(warmer, TOKEN);
+  let app = router(warmer, TOKEN, Admission::new(None));
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   let client = WarmerClient::new(&address, TOKEN).unwrap();
   let tools = tools();
@@ -264,7 +264,7 @@ async fn the_server_asks_under_agencys_key_and_once_more_under_the_token_where_i
   let (_dir, warmer, _clock) = warmer().await;
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
-  let app = router_admitting(warmer, TOKEN, Admission::new(Some(keyed)));
+  let app = router(warmer, TOKEN, Admission::new(Some(keyed)));
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
   // The key taken, then the key refused with the token behind it.

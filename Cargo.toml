@@ -53,7 +53,6 @@ toml = { version = "0.8.23", default-features = false, features = ["parse"] }
 [dev-dependencies]
 # The tests serve the router and a fake consumer on loopback, and drive the ticker on a paused clock.
 tempfile = "3.27.0"
-tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
 
 [[test]]
 name = "main"

@@ -15,7 +15,7 @@ use bmo_cache_warmer::admission::{Account, Admission, designed, need_of};
 use bmo_cache_warmer::clock::Clock;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
-use bmo_cache_warmer::routes::router_admitting;
+use bmo_cache_warmer::routes::router;
 use fixtures::account::Account as StandIn;
 use fixtures::{NOW, TestClock, line, store};
 use reqwest::Method as Call;
@@ -112,7 +112,7 @@ async fn served(address: &str) -> Served {
   let warmer = Arc::new(warmer);
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
-  let app = router_admitting(warmer.clone(), TOKEN, Admission::new(Some(account)));
+  let app = router(warmer.clone(), TOKEN, Admission::new(Some(account)));
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   Served {
     base,
@@ -282,22 +282,6 @@ async fn nothing_is_let_through_where_the_account_service_does_not_answer() {
   assert_eq!((status, said["code"].as_str()), (503, Some("not-ready")));
   let (status, _) = served.call(Call::GET, "/consumers", TOKEN, None).await;
   assert_eq!(status, 200, "the token needs no account service");
-}
-
-#[tokio::test]
-async fn a_service_naming_no_account_service_takes_the_token_alone() {
-  let (_dir, warmer, _clock) = fixtures::warmer().await;
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let base = format!("http://{}", listener.local_addr().unwrap());
-  let app = router_admitting(warmer, TOKEN, Admission::standalone());
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  let key = reqwest::Client::new()
-    .get(format!("{base}/consumers"))
-    .bearer_auth("key-web")
-    .send()
-    .await
-    .unwrap();
-  assert_eq!(key.status().as_u16(), 401);
 }
 
 /// What the fake consumer's hook heard: the bearer each ping carried.

@@ -57,8 +57,8 @@ async fn a_new_store_has_its_round_running_and_keeps_what_it_holds_across_openin
 
 #[tokio::test]
 async fn the_migrations_run_down_and_up_again() {
-  let (_dir, store) = store().await;
-  let db = store.connection();
+  let (dir, store) = store().await;
+  let db = &bare(&dir.path().join("warmer.sqlite")).await;
 
   Migrator::down(db, None).await.expect("the shape goes down");
   assert!(store.round().await.is_err());
@@ -236,7 +236,7 @@ async fn a_use_moves_only_forward_and_lifts_a_pause_only_for_work_begun_after_it
   let paused = store.change_subject("alpha", "session", pausing).await.expect("a pause");
   assert_eq!(paused.pause, Some(pause));
   let (subject, lifted) = store
-    .report_use("alpha", "line", NOW + 2 * MINUTE, NOW)
+    .report_use("alpha", "line", NOW + 2 * MINUTE, pause.at)
     .await
     .expect("work begun before");
   assert_eq!((subject.as_str(), lifted), ("session", false));

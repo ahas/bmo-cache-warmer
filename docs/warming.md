@@ -53,7 +53,7 @@ or the round ends its warming.
   `bmo-cache-warmer-schedule` (`docs/api.md`, 「The schedule crate」): a library with no dependency of
   its own, judging only from what it is handed, `now` included, which another repository may take
   alone. The service re-exports it as its `schedule` module. The warmer hands it each
-  target's clocks, record, switch and pause, and the pass's moment, idle override and round; the
+  target's clocks, record, switch and pause, and the pass's moment and idle override; the
   clock, the store, the policy, the ping and what its answer leaves behind stay the service's.
 
 A target's **touch** is the later of its last use and its last warmed ping, and, where it registered

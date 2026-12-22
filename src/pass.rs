@@ -295,7 +295,6 @@ impl Warmer {
     let pass = Judged {
       now,
       idle_override_ms,
-      stopped: false,
     };
 
     let mut lines: Vec<(Line<'_>, Vec<usize>)> = Vec::new();

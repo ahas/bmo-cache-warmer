@@ -41,7 +41,7 @@ impl Clocks {
   }
 
   /// How long the target may stand idle in a pass with this override.
-  pub fn idle_stretch(&self, idle_override_ms: Option<i64>) -> i64 {
+  fn idle_stretch(&self, idle_override_ms: Option<i64>) -> i64 {
     idle_override_ms.filter(|_| self.honours_idle_override).unwrap_or(self.idle_ms)
   }
 

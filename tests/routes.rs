@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode as Status;
 use axum::routing::post;
+use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::routes::router;
 use fixtures::{MINUTE, NOW, TestClock, warmer};
@@ -33,7 +34,7 @@ async fn served() -> Served {
   let (dir, warmer, clock) = warmer().await;
   let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
   let base = format!("http://{}", listener.local_addr().expect("the port's address"));
-  let app = router(warmer.clone(), TOKEN);
+  let app = router(warmer.clone(), TOKEN, Admission::new(None));
   tokio::spawn(async move { axum::serve(listener, app).await.expect("the service serves") });
 
   Served {

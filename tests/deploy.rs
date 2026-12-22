@@ -12,6 +12,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::routes::router;
 use bmo_cache_warmer::settings::SettingsFile;
 use bmo_cache_warmer::store::Store;
@@ -242,7 +243,9 @@ async fn the_binarys_health_ends_0_only_where_the_service_answers_ready_to_its_t
   let (_dir, warmer, _clock) = fixtures::warmer().await;
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
-  tokio::spawn(async move { axum::serve(listener, router(warmer, "the-token")).await.unwrap() });
+  tokio::spawn(async move {
+    axum::serve(listener, router(warmer, "the-token", Admission::new(None))).await.unwrap()
+  });
   let tokens = tempfile::tempdir().unwrap();
   let health = |token: &str| {
     let file = tokens.path().join(token);
@@ -297,7 +300,9 @@ async fn the_health_reaches_the_address_its_settings_name_with_their_token() {
   let (_dir, warmer, _clock) = fixtures::warmer().await;
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let serving = listener.local_addr().unwrap().to_string();
-  tokio::spawn(async move { axum::serve(listener, router(warmer, "the-token")).await.unwrap() });
+  tokio::spawn(async move {
+    axum::serve(listener, router(warmer, "the-token", Admission::new(None))).await.unwrap()
+  });
   let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
   let nobody = closed.local_addr().unwrap().to_string();
   drop(closed);

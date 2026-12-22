@@ -52,14 +52,9 @@ enum Credential {
 type Shared = State<Served>;
 type Answer = Result<Response, Refusal>;
 
-/// Every route of the boundary, served from one warmer, each behind the bearer `token`.
-pub fn router(warmer: Arc<Warmer>, token: &str) -> Router {
-  router_admitting(warmer, token, Admission::standalone())
-}
-
-/// Every route of the boundary, each behind the bearer `token` or the key of a unit that `admission` finds
-/// holding the relation the route asks.
-pub fn router_admitting(warmer: Arc<Warmer>, token: &str, admission: Admission) -> Router {
+/// Every route of the boundary, served from one warmer, each behind the bearer `token` or the key of a unit
+/// that `admission` finds holding the relation the route asks.
+pub fn router(warmer: Arc<Warmer>, token: &str, admission: Admission) -> Router {
   let served = Served {
     warmer,
     token: token.into(),

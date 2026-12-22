@@ -12,4 +12,4 @@ mod switches;
 pub use clocks::{Clocks, Record, usable};
 pub use plan::{Candidate, Group, Pass, plan};
 pub use reason::first_units;
-pub use switches::{is_on, use_clears_pause};
+pub use switches::is_on;

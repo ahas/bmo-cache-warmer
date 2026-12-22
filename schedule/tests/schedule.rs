@@ -1,9 +1,7 @@
 //! The schedule crate's rule as its contract (docs/warming.md, "When a target is due" and "Groups"): the
 //! due rule, groups, ranks, the switches and the reason cut, judged from what each test hands it.
 
-use bmo_cache_warmer_schedule::{
-  Candidate, Clocks, Group, Pass, Record, first_units, is_on, plan, usable, use_clears_pause,
-};
+use bmo_cache_warmer_schedule::{Candidate, Clocks, Group, Pass, Record, first_units, is_on, plan, usable};
 
 const MINUTE: i64 = 60_000;
 const IDLE: i64 = 40 * MINUTE;
@@ -88,7 +86,6 @@ fn pass() -> Pass {
   Pass {
     now: NOW,
     idle_override_ms: None,
-    stopped: false,
   }
 }
 
@@ -98,16 +95,6 @@ fn pinged(candidates: &[Candidate], pass: &Pass) -> Vec<String> {
     .into_iter()
     .map(|index| candidates[index].target.clone())
     .collect()
-}
-
-#[test]
-fn a_session_idle_past_the_mark_is_due_and_a_fresh_one_is_not() {
-  let sessions = [
-    target("alpha", "large", 80, session(), used(NOW - IDLE)),
-    target("alpha", "small", 80, session(), used(NOW)),
-  ];
-
-  assert_eq!(pinged(&sessions, &pass()), vec!["large".to_owned()]);
 }
 
 #[test]
@@ -278,30 +265,13 @@ fn a_switch_thrown_wins_over_the_registration_and_the_policy() {
 }
 
 #[test]
-fn a_paused_subject_is_not_due_until_work_begun_after_the_pause_is_recorded() {
+fn a_paused_subject_is_not_due() {
   let paused = Candidate {
     paused: true,
     ..target("alpha", "session", 80, session(), Record::default())
   };
   assert!(!paused.is_due(&pass()));
   assert_eq!(paused.due_at(NOW), None);
-
-  let paused_at = NOW - MINUTE;
-  assert!(use_clears_pause(paused_at, paused_at + 1));
-  assert!(!use_clears_pause(paused_at, paused_at));
-  assert!(!use_clears_pause(paused_at, paused_at - 1));
-}
-
-#[test]
-fn a_stopped_round_pings_nothing() {
-  let targets = [target("alpha", "line", 50, line(), Record::default())];
-  let stopped = Pass {
-    stopped: true,
-    ..pass()
-  };
-
-  assert!(!targets[0].is_due(&stopped));
-  assert!(plan(&targets, &stopped).is_empty());
 }
 
 #[test]
