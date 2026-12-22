@@ -362,7 +362,7 @@ impl Warmer {
           consumer_name: target.consumer,
           target_name: target.name,
           at: attempt.at,
-          outcome: attempt.outcome.into(),
+          outcome: attempt.outcome,
           code: attempt.code,
           reason: attempt.reason,
         });
