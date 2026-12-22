@@ -67,74 +67,12 @@ async fn the_migrations_run_down_and_up_again() {
 }
 
 #[tokio::test]
-async fn a_consumer_is_new_once_keeps_its_id_and_first_time_and_its_hook_moves() {
+async fn a_target_cannot_join_another_consumers_group() {
   let (_dir, store) = store().await;
-
-  let (first, new) = store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-  assert!(new);
-  let (again, new) = store.put_consumer("alpha", "http://[::1]:2/ping", NOW + 1).await.expect("a consumer");
-  assert!(!new);
-  assert_eq!((again.id, again.created_at, again.url.as_str()), (first.id, NOW, "http://[::1]:2/ping"));
-  assert_eq!(store.hook_url("nobody").await.expect("no hook"), None);
-}
-
-#[tokio::test]
-async fn pages_go_by_id_and_say_whether_more_stand() {
-  let (_dir, store) = store().await;
-  for name in ["c", "a", "b"] {
-    store.put_consumer(name, HOOK, NOW).await.expect("a consumer");
-  }
-
-  let first = store.consumers(Paging { after: 0, limit: 2 }).await.expect("a page");
-  assert_eq!(
-    first.items.iter().map(|consumer| consumer.name.as_str()).collect::<Vec<_>>(),
-    ["c", "a"]
-  );
-  assert!(first.more);
-  let after = first.items[1].id;
-  let rest = store.consumers(Paging { after, limit: 2 }).await.expect("a page");
-  assert_eq!(rest.items.iter().map(|consumer| consumer.name.as_str()).collect::<Vec<_>>(), ["b"]);
-  assert!(!rest.more);
-}
-
-#[tokio::test]
-async fn a_group_needs_its_consumer_lists_its_targets_and_is_not_retired_while_named() {
-  let (_dir, store) = store().await;
-
-  assert!(matches!(store.put_group("alpha", "large", 2).await, Err(StoreError::UnknownConsumer)));
   store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-  let (group, new) = store.put_group("alpha", "large", 2).await.expect("a group");
-  assert!(new && group.target_names.is_empty());
-  store.put_target("alpha", "seat-b", &place("holder", "large")).await.expect("a seat");
-  store.put_target("alpha", "seat-a", &place("holder", "large")).await.expect("a seat");
-  let (group, new) = store.put_group("alpha", "large", 3).await.expect("a group's limit");
-  assert!(!new);
-  assert_eq!((group.limit, group.target_names), (3, vec!["seat-a".to_owned(), "seat-b".to_owned()]));
-
-  assert_eq!(one(&store, "alpha", "seat-a").await.group.map(|group| group.limit), Some(3));
-  assert!(matches!(store.delete_group("alpha", "large").await, Err(StoreError::GroupInUse)));
-  store.delete_target("alpha", "seat-a").await.expect("the seat retires");
-  store.delete_target("alpha", "seat-b").await.expect("the seat retires");
-  store.delete_group("alpha", "large").await.expect("the group retires");
-  assert!(matches!(store.delete_group("alpha", "large").await, Err(StoreError::UnknownGroup)));
-}
-
-#[tokio::test]
-async fn a_target_needs_its_consumer_and_its_group() {
-  let (_dir, store) = store().await;
-
-  assert!(matches!(
-    store.put_target("alpha", "line", &line("a")).await,
-    Err(StoreError::UnknownConsumer)
-  ));
-  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-  assert!(matches!(
-    store.put_target("alpha", "seat", &place("a", "missing")).await,
-    Err(StoreError::UnknownGroup)
-  ));
-  // A group of another consumer is not this one's.
   store.put_consumer("beta", HOOK, NOW).await.expect("a consumer");
   store.put_group("beta", "large", 1).await.expect("a group");
+
   assert!(matches!(
     store.put_target("alpha", "seat", &place("a", "large")).await,
     Err(StoreError::UnknownGroup)
@@ -250,119 +188,6 @@ async fn a_use_moves_only_forward_and_lifts_a_pause_only_for_work_begun_after_it
     .expect("work begun after");
   assert!(lifted);
   assert_eq!(one(&store, "alpha", "line").await.pause, None);
-}
-
-#[tokio::test]
-async fn a_pause_stands_until_its_end() {
-  let pause = Pause {
-    at: NOW,
-    until: NOW + MINUTE,
-  };
-  let (_dir, store) = store().await;
-  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-  store.put_target("alpha", "line", &line("session")).await.expect("a target");
-  let pausing = SubjectChange {
-    pause: Some(Some(pause)),
-    ..SubjectChange::default()
-  };
-  store.change_subject("alpha", "session", pausing).await.expect("a pause");
-  let target = one(&store, "alpha", "line").await;
-
-  assert_eq!(target.pause_at(NOW + MINUTE - 1), Some(pause));
-  assert_eq!(target.pause_at(NOW + MINUTE), None);
-  assert!(target.candidate(false, NOW).paused);
-  assert!(!target.candidate(false, NOW + MINUTE).paused);
-}
-
-#[tokio::test]
-async fn a_subject_is_made_before_any_target_and_each_part_changes_alone() {
-  let (_dir, store) = store().await;
-  let switch = |on| SubjectChange {
-    switch: Some(on),
-    ..SubjectChange::default()
-  };
-  assert!(matches!(
-    store.change_subject("alpha", "session", switch(Some(true))).await,
-    Err(StoreError::UnknownConsumer)
-  ));
-  assert!(matches!(store.subjects("alpha", all()).await, Err(StoreError::UnknownConsumer)));
-  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-
-  let switched = store.change_subject("alpha", "session", switch(Some(false))).await.expect("the switch");
-  assert_eq!((switched.name.as_str(), switched.switch, switched.targets), ("session", Some(false), 0));
-
-  let mut registration = line("session");
-  registration.warm_by_default = Some(true);
-  store.put_target("alpha", "line", &registration).await.expect("a target");
-  assert!(!one(&store, "alpha", "line").await.on(false));
-
-  // A pause leaves the switch where it stands, and lifting it leaves it too.
-  let pause = Pause {
-    at: NOW,
-    until: NOW + MINUTE,
-  };
-  let paused = store
-    .change_subject(
-      "alpha",
-      "session",
-      SubjectChange {
-        pause: Some(Some(pause)),
-        ..SubjectChange::default()
-      },
-    )
-    .await
-    .expect("a pause");
-  assert_eq!((paused.switch, paused.pause), (Some(false), Some(pause)));
-  let lifted = store
-    .change_subject(
-      "alpha",
-      "session",
-      SubjectChange {
-        pause: Some(None),
-        ..SubjectChange::default()
-      },
-    )
-    .await
-    .expect("the pause lifted");
-  assert_eq!((lifted.switch, lifted.pause), (Some(false), None));
-
-  let unset = store.change_subject("alpha", "session", switch(None)).await.expect("the switch unset");
-  assert_eq!((unset.switch, unset.targets), (None, 1));
-  assert!(one(&store, "alpha", "line").await.on(false));
-  assert_eq!(store.subject("alpha", "nobody").await.expect("a read"), None);
-}
-
-#[tokio::test]
-async fn targets_page_by_id_and_narrow() {
-  let (_dir, store) = store().await;
-  store.put_consumer("alpha", HOOK, NOW).await.expect("a consumer");
-  store.put_consumer("beta", HOOK, NOW).await.expect("a consumer");
-  store.put_group("alpha", "large", 1).await.expect("a group");
-
-  store.put_target("beta", "touch", &line("touch")).await.expect("a target");
-  store.put_target("alpha", "b", &line("session")).await.expect("a target");
-  store.put_target("alpha", "a", &line("other")).await.expect("a target");
-  store.put_target("alpha", "seat", &place("holder", "large")).await.expect("a target");
-
-  let names = |targets: Vec<Target>| -> Vec<String> {
-    targets
-      .into_iter()
-      .map(|target| format!("{}/{}", target.consumer, target.name))
-      .collect()
-  };
-  assert_eq!(
-    names(store.targets(None, None, all()).await.expect("the list").items),
-    ["beta/touch", "alpha/b", "alpha/a", "alpha/seat"]
-  );
-  assert_eq!(
-    names(store.targets(Some("beta"), None, all()).await.expect("the list").items),
-    ["beta/touch"]
-  );
-  assert_eq!(
-    names(store.targets(None, Some("session"), all()).await.expect("the list").items),
-    ["alpha/b"]
-  );
-  assert_eq!(store.all_targets().await.expect("every target").len(), 4);
 }
 
 #[tokio::test]

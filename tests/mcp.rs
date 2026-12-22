@@ -14,9 +14,8 @@ use bmo_cache_warmer::client::{ClientFailure, WarmerClient};
 use bmo_cache_warmer::mcp::{ToolFailure, tools};
 use bmo_cache_warmer::routes::router;
 use fixtures::account::Account as StandIn;
-use fixtures::{NOW, warmer};
+use fixtures::{NOW, holding, listening, warmer};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 
 const TOKEN: &str = "a-test-token";
 
@@ -33,10 +32,8 @@ const NAMES: [&str; 6] = [
 async fn called(calls: Vec<(&'static str, Value)>) -> Vec<Result<Value, ToolFailure>> {
   let (_dir, warmer, _clock) = warmer().await;
   warmer.store().put_consumer("alpha", "http://[::1]:1/ping", NOW).await.unwrap();
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
   let app = router(warmer, TOKEN, Admission::new(None));
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let address = listening(app).await;
   let client = WarmerClient::new(&address, TOKEN).unwrap();
   let tools = tools();
 
@@ -190,35 +187,20 @@ fn the_server_lists_exactly_the_six_tools_to_a_harness() {
 }
 
 #[test]
-fn the_server_does_not_start_without_a_token() {
+fn the_server_does_not_start_without_a_token_or_an_address() {
   let root = tempfile::tempdir().unwrap();
-  let mut child = started(&["--address", "http://[::1]:1"], root.path());
-  drop(child.stdin.take());
+  for (arguments, refusal) in [
+    (["--address", "http://[::1]:1"], "No token is given"),
+    (["--token", "t"], "No address is given"),
+  ] {
+    let mut child = started(&arguments, root.path());
+    drop(child.stdin.take());
 
-  assert_eq!(ended(&mut child), Some(1));
-  let mut said = String::new();
-  std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
-  assert!(said.starts_with("No token is given"), "{said}");
-}
-
-#[test]
-fn the_server_does_not_start_without_an_address() {
-  let root = tempfile::tempdir().unwrap();
-  let mut child = started(&["--token", "t"], root.path());
-  drop(child.stdin.take());
-
-  assert_eq!(ended(&mut child), Some(1));
-  let mut said = String::new();
-  std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
-  assert!(said.starts_with("No address is given"), "{said}");
-}
-
-/// The platform's data root holding `key` as the unit's of this namespace.
-fn holding(namespace: &str, key: &str) -> tempfile::TempDir {
-  let root = tempfile::tempdir().unwrap();
-  std::fs::create_dir_all(root.path().join("env/identity")).unwrap();
-  std::fs::write(root.path().join(format!("env/identity/{namespace}.token")), format!("{key}\n")).unwrap();
-  root
+    assert_eq!(ended(&mut child), Some(1));
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
+    assert!(said.starts_with(refusal), "{said}");
+  }
 }
 
 /// The answer of one call of `warmer_round` by the binary, started over a data root holding `key` as agency's.
@@ -262,10 +244,8 @@ async fn the_server_asks_under_agencys_key_and_once_more_under_the_token_where_i
   keyed.declare_in_background(|_| {});
   account.declaration().await;
   let (_dir, warmer, _clock) = warmer().await;
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
   let app = router(warmer, TOKEN, Admission::new(Some(keyed)));
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let address = listening(app).await;
 
   // The key taken, then the key refused with the token behind it.
   for key in ["key-agency", "key-unknown"] {

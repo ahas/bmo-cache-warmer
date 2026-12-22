@@ -35,7 +35,7 @@ These rules hold every change to this repository.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
   the base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and
   `bmo-chain`, the account service's client: nothing
-  else by path out of the repository and nothing by git. The dependency check in `tests/` holds this.
+  else by path out of the repository and nothing by git. The testbed's `dependencies` check holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
   member.
 - **No hand-written parser for a general format.** TOML, JSON, command lines and their kin are read by
@@ -44,8 +44,7 @@ These rules hold every change to this repository.
 ## Language
 
 - Everything in this repository is English: code, comments, strings, tests, documents, commit messages
-  and branch names. No Korean in code or tests; the Hangul check in `tests/` and the testbed's
-  `korean` check hold this.
+  and branch names. No Korean in code or tests; the testbed's `korean` check holds this.
 - What the service answers is an English sentence for a person, or a status and a kebab-case code for
   a machine. Words a person reads in another language are the web console's language packs.
 - No personal data: no user names, home directories, machine names or names of any agent. Names the
@@ -57,7 +56,8 @@ These rules hold every change to this repository.
 
 - One Cargo workspace at the root, made of the service package at the root and the schedule crate in
   `schedule/`, each member inheriting the workspace's one placeholder version; no other build tool's manifest, and
-  no directory named after its parent. The layout check in `tests/` holds these.
+  no directory named after its parent. The testbed's `layout` check holds that every manifest is a member
+  of the workspace; review holds the rest.
 - Each package's tests live in its own `tests/`, never beside the code they test.
 
 ## The stages of a change

@@ -4,7 +4,6 @@
 
 use crate::fixtures;
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -17,10 +16,9 @@ use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::routes::router;
 use fixtures::account::Account as StandIn;
-use fixtures::{NOW, TestClock, line, store};
+use fixtures::{NOW, TestClock, holding, line, listening, store};
 use reqwest::Method as Call;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 
 const TOKEN: &str = "a-test-token";
 const OBJECT_RELATIONS: [&str; 6] = ["owner", "editor", "viewer", "member", "admin", "act_for"];
@@ -94,39 +92,32 @@ struct Served {
   base: String,
   warmer: Arc<Warmer>,
   http: reqwest::Client,
-  data_root: tempfile::TempDir,
+  account: Account,
+  _root: tempfile::TempDir,
   _dir: tempfile::TempDir,
 }
 
 async fn served(address: &str) -> Served {
-  let root = tempfile::tempdir().unwrap();
   let (dir, store) = store().await;
   let clock = Arc::new(TestClock::at(NOW));
   // The unit's key stands before the service starts, as the identity step makes it.
-  give_key(root.path(), "key-warmer");
+  let root = holding("cache-warmer", "key-warmer");
   let account = Account::new(address, "account-token", root.path().to_path_buf());
   let warmer = Warmer::open(store, Policy::builtin().unwrap(), clock)
     .await
     .unwrap()
     .with_account(account.clone());
   let warmer = Arc::new(warmer);
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let base = format!("http://{}", listener.local_addr().unwrap());
-  let app = router(warmer.clone(), TOKEN, Admission::new(Some(account)));
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let app = router(warmer.clone(), TOKEN, Admission::new(Some(account.clone())));
+  let base = listening(app).await;
   Served {
     base,
     warmer,
     http: reqwest::Client::builder().no_proxy().build().unwrap(),
-    data_root: root,
+    account,
+    _root: root,
     _dir: dir,
   }
-}
-
-/// The key of the warmer written where the platform's data root keeps it.
-fn give_key(root: &Path, key: &str) {
-  std::fs::create_dir_all(root.join("env/identity")).unwrap();
-  std::fs::write(root.join("env/identity/cache-warmer.token"), format!("{key}\n")).unwrap();
 }
 
 impl Served {
@@ -147,8 +138,7 @@ const HOOK: &str = "http://[::1]:1/ping";
 #[tokio::test]
 async fn the_warmer_declares_its_relations_under_its_key() {
   let account = StandIn::stand(&[]).await;
-  let root = tempfile::tempdir().unwrap();
-  give_key(root.path(), "key-warmer");
+  let root = holding("cache-warmer", "key-warmer");
   Account::new(&account.address, "account-token", root.path().to_path_buf()).declare_in_background(|_| {});
   let declared = account.declaration().await;
   assert_eq!(declared.key, "key-warmer");
@@ -171,9 +161,7 @@ async fn a_key_is_admitted_by_the_relation_its_unit_declared_and_refused_without
   ])
   .await;
   let served = served(&account.address).await;
-  let root = tempfile::tempdir().unwrap();
-  give_key(root.path(), "key-warmer");
-  Account::new(&account.address, "account-token", root.path().to_path_buf()).declare_in_background(|_| {});
+  served.account.declare_in_background(|_| {});
   account.declaration().await;
 
   let (status, _) = served.call(Call::GET, "/consumers", "key-web", None).await;
@@ -232,10 +220,7 @@ async fn a_registering_unit_is_written_as_the_owner_of_its_consumer_and_holds_it
     StandIn::stand(&[("key-web", "web"), ("key-receiver", "receiver"), ("key-warmer", "cache-warmer")])
       .await;
   let served = served(&account.address).await;
-  give_key(served.data_root.path(), "key-warmer");
-  let root = tempfile::tempdir().unwrap();
-  give_key(root.path(), "key-warmer");
-  Account::new(&account.address, "account-token", root.path().to_path_buf()).declare_in_background(|_| {});
+  served.account.declare_in_background(|_| {});
   account.declaration().await;
 
   let (status, _) = served
@@ -300,10 +285,8 @@ async fn pinged(account: Option<Account>) -> Vec<Option<String>> {
   let (_dir, store) = store().await;
   let clock = Arc::new(TestClock::at(NOW));
   let heard: Heard = Arc::default();
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let url = format!("http://{}/ping", listener.local_addr().unwrap());
   let app = Router::new().route("/ping", post(hook)).with_state(heard.clone());
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let url = format!("{}/ping", listening(app).await);
   store.put_consumer("alpha", &url, clock.now()).await.unwrap();
   store.put_target("alpha", "line", &line("line")).await.unwrap();
   let warmer = Warmer::open(store, Policy::builtin().unwrap(), clock).await.unwrap();
@@ -317,8 +300,7 @@ async fn pinged(account: Option<Account>) -> Vec<Option<String>> {
 
 #[tokio::test]
 async fn a_ping_carries_the_warmers_key_where_an_account_service_is_named() {
-  let root = tempfile::tempdir().unwrap();
-  give_key(root.path(), "key-warmer");
+  let root = holding("cache-warmer", "key-warmer");
   let account = Account::new("http://127.0.0.1:1", "account-token", root.path().to_path_buf());
   assert_eq!(pinged(Some(account)).await, [Some("Bearer key-warmer".to_owned())]);
   assert_eq!(pinged(None).await, [None], "a warmer naming none sends no key");

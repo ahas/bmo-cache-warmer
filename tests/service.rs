@@ -14,7 +14,7 @@ use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::service::{Ended, serve};
 use bmo_cache_warmer::store::Outcome;
-use fixtures::{NOW, line, refuses, warmer};
+use fixtures::{NOW, line, listening, refuses, warmer};
 use reqwest::StatusCode;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -41,9 +41,7 @@ async fn hook(answers: bool) -> (String, Arc<Notify>, Arc<Notify>) {
       }
     }),
   );
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let url = format!("http://{}/ping", listener.local_addr().expect("the port's address"));
-  tokio::spawn(async move { axum::serve(listener, app).await.expect("the fake consumer serves") });
+  let url = format!("{}/ping", listening(app).await);
 
   (url, arrived, release)
 }

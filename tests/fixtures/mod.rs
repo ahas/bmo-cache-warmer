@@ -1,5 +1,6 @@
 //! What the store's, the pass's, the routes' and the stop's tests share: a store in a scratch directory, a
-//! clock the test moves, a registration to vary, and a wait for a port to close.
+//! clock the test moves, a registration to vary, a router served on a free port, a unit's key, and a wait
+//! for a port to close.
 
 pub mod account;
 
@@ -8,13 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
+use axum::Router;
 use bmo_cache_warmer::clock::Clock;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::schedule::Clocks;
 use bmo_cache_warmer::store::{Registration, Store};
 use tempfile::TempDir;
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 
 pub const MINUTE: i64 = 60_000;
 pub const IDLE: i64 = 40 * MINUTE;
@@ -36,6 +38,25 @@ pub async fn warmer() -> (TempDir, Arc<Warmer>, Arc<TestClock>) {
   let warmer = Warmer::open(store, policy, clock.clone()).await.expect("the warmer opens");
 
   (dir, Arc::new(warmer), clock)
+}
+
+/// The router served on a free loopback port; the address it answers at.
+pub async fn listening(app: Router) -> String {
+  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
+  let base = format!("http://{}", listener.local_addr().expect("the port's address"));
+  tokio::spawn(async move { axum::serve(listener, app).await.expect("the router serves") });
+
+  base
+}
+
+/// A platform data root holding `key` as the identity key of the unit of this namespace.
+pub fn holding(namespace: &str, key: &str) -> TempDir {
+  let root = tempfile::tempdir().expect("a scratch directory");
+  let identity = root.path().join("env/identity");
+  std::fs::create_dir_all(&identity).expect("the identity folder");
+  std::fs::write(identity.join(format!("{namespace}.token")), format!("{key}\n")).expect("the key file");
+
+  root
 }
 
 /// A clock that stands where the test puts it.

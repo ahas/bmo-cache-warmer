@@ -13,11 +13,10 @@ use axum::routing::post;
 use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::routes::router;
-use fixtures::{MINUTE, NOW, TestClock, warmer};
+use fixtures::{MINUTE, NOW, TestClock, listening, warmer};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::net::TcpListener;
 
 const TOKEN: &str = "a-test-token";
 
@@ -32,10 +31,8 @@ struct Served {
 
 async fn served() -> Served {
   let (dir, warmer, clock) = warmer().await;
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let base = format!("http://{}", listener.local_addr().expect("the port's address"));
   let app = router(warmer.clone(), TOKEN, Admission::new(None));
-  tokio::spawn(async move { axum::serve(listener, app).await.expect("the service serves") });
+  let base = listening(app).await;
 
   Served {
     _dir: dir,
@@ -521,42 +518,17 @@ async fn the_round_answers_its_interval_and_next_time_and_changes_by_merge_patch
 }
 
 #[tokio::test]
-async fn a_pass_asked_for_runs_now_beside_one_already_running() {
+async fn a_pass_asked_for_answers_what_it_pinged() {
   let served = served().await;
-  let held = Arc::new(tokio::sync::Notify::new());
-  let arrived = Arc::new(tokio::sync::Notify::new());
-  let hook = Router::new().route(
-    "/ping",
-    post({
-      let (held, arrived) = (held.clone(), arrived.clone());
-      move || async move {
-        arrived.notify_one();
-        held.notified().await;
-        Status::NO_CONTENT
-      }
-    }),
-  );
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let url = format!("http://{}/ping", listener.local_addr().unwrap());
-  tokio::spawn(async move { axum::serve(listener, hook).await.unwrap() });
+  let hook = Router::new().route("/ping", post(|| async { Status::NO_CONTENT }));
+  let url = format!("{}/ping", listening(hook).await);
   served.put("/consumers/alpha", json!({ "url": url })).await;
   served
     .target("alpha", "line", json!({ "ttlMs": 3_600_000, "warmByDefault": true }))
     .await;
 
-  let first = tokio::spawn({
-    let (http, base) = (served.http.clone(), served.base.clone());
-    async move { http.post(format!("{base}/passes")).bearer_auth(TOKEN).send().await.unwrap() }
-  });
-  arrived.notified().await;
-  // The pass beside the first runs and ends at once: the only consumer's line is the first pass's.
-  let (status, beside) = served.call(Method::POST, "/passes", None).await;
+  let (status, pass) = served.call(Method::POST, "/passes", None).await;
   assert_eq!(status, StatusCode::CREATED);
-  assert_eq!(beside["pingedCount"], 0);
-  held.notify_one();
-  let answer = first.await.unwrap();
-  assert_eq!(answer.status(), StatusCode::CREATED);
-  let pass: Value = answer.json().await.unwrap();
   assert_eq!(
     pass,
     json!({

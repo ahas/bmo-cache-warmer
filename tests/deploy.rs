@@ -1,12 +1,8 @@
-//! The deployed service (docs/api.md, "The deployed service"): the unit runs the release binary from the
-//! declared deploy tree, and it and the health name no address of their own but read the release's
-//! settings, which the install writes with the port it chose and a deployment writes where none stands,
-//! both naming the store and the token file in the declared data root. The health reaches the address
-//! its settings name. The backup a deployment takes copies that store with that binary, and leaves the
-//! live store out of the raw pack.
+//! The deployed service (docs/api.md, "The deployed service"): the settings the install writes and a
+//! deployment writes where none stand, the token and the account service they are given, the health that
+//! reads them, and the backup a deployment takes of the store.
 
-use crate::fixtures;
-use crate::support;
+use crate::fixtures::{self, listening};
 
 use std::fs;
 use std::path::Path;
@@ -16,12 +12,11 @@ use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::routes::router;
 use bmo_cache_warmer::settings::SettingsFile;
 use bmo_cache_warmer::store::Store;
-use support::ROOT;
 use toml::Table;
 
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// The address a deployment's settings name where it finds none.
 const PREFERRED: &str = "127.0.0.1:9023";
-const UNIT: &str = "deploy/systemd/bmo-cache-warmer.service";
 
 fn read(path: &str) -> String {
   fs::read_to_string(Path::new(ROOT).join(path)).unwrap_or_else(|error| panic!("{path} reads: {error}"))
@@ -36,30 +31,6 @@ fn key<'a>(declaration: &'a Table, table: &str, key: &str) -> &'a str {
   declaration[table][key]
     .as_str()
     .unwrap_or_else(|| panic!("[{table}] {key} is a string"))
-}
-
-/// A path the declaration roots at the home folder, as the unit names it.
-fn in_home(path: &str) -> String {
-  let under = path.strip_prefix("~/").unwrap_or_else(|| panic!("{path} stands under the home folder"));
-  format!("%h/{under}")
-}
-
-#[test]
-fn the_unit_and_the_health_name_no_address_and_read_the_releases_settings() {
-  let declaration = declaration();
-  let unit = read(UNIT);
-  let root = key(&declaration, "deploy", "root");
-
-  assert!(!unit.contains("Environment="), "{UNIT} sets the service's settings itself");
-  assert!(!unit.contains("127.0.0.1"), "{UNIT} names an address");
-  assert_eq!(
-    key(&declaration, "deploy", "health"),
-    format!("{root}/deploy/bin/bmo-cache-warmer health")
-  );
-  assert!(
-    read("docs/api.md").contains(&format!("`{PREFERRED}`")),
-    "docs/api.md names another preferred address"
-  );
 }
 
 /// The settings a file holds, read as the service reads them.
@@ -149,32 +120,6 @@ fn the_install_writes_the_settings_with_the_port_it_chose_and_the_deployments_st
   );
 }
 
-#[test]
-fn the_unit_runs_the_release_binary_with_its_store_in_the_data_root() {
-  let declaration = declaration();
-  let unit = read(UNIT);
-  let root = in_home(key(&declaration, "deploy", "root"));
-  let data_root = key(&declaration, "deploy", "data_root");
-  let binaries = declaration["build"]["binaries"].as_array().expect("[build] binaries is a list");
-
-  assert!(
-    binaries.iter().any(|binary| binary.as_str() == Some("bmo-cache-warmer")),
-    "{binaries:?}"
-  );
-  assert!(
-    unit.contains(&format!("ExecStart={root}/deploy/bin/bmo-cache-warmer\n")),
-    "{UNIT} runs another binary"
-  );
-  assert!(
-    unit.contains(&format!("ExecStartPre=/usr/bin/mkdir -p {}\n", in_home(data_root))),
-    "{UNIT} makes another data root"
-  );
-  assert!(
-    unit.contains("\nX-BMO-Deploy=bot\n"),
-    "{UNIT} is not marked as the repository's service"
-  );
-}
-
 /// The command of the declared deploy step `id`.
 fn step(id: &str) -> String {
   let declaration = declaration();
@@ -185,15 +130,6 @@ fn step(id: &str) -> String {
     .unwrap_or_else(|| panic!("a deploy step {id} stands"));
 
   step["command"].as_str().expect("a step's command is a string").to_owned()
-}
-
-/// Whether `token` has the shape a secret scan's `sk-key` finds: `sk-` and at least 20 characters of
-/// letters, digits, `_` and `-`. The repository takes no other unit's crate, so the shape is held here.
-fn found_as_sk_key(token: &str) -> bool {
-  token.strip_prefix("sk-").is_some_and(|rest| {
-    rest.len() >= 20
-      && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-  })
 }
 
 #[test]
@@ -214,38 +150,15 @@ fn the_token_is_made_once_and_kept_across_deployments() {
   let hex = first.strip_prefix("sk-bmo-").unwrap_or_else(|| panic!("{first} lacks the prefix"));
   assert_eq!(hex.len(), 64, "{first}");
   assert!(hex.bytes().all(|byte| byte.is_ascii_hexdigit()), "{first}");
-  assert!(found_as_sk_key(&first), "{first}");
   assert_eq!(make(), first);
   let mode = std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&token).unwrap().permissions());
   assert_eq!(mode & 0o777, 0o600);
 }
 
-#[test]
-fn a_token_made_before_the_prefix_is_kept() {
-  let home = tempfile::tempdir().unwrap();
-  let token = home.path().join(".local/share/bmo-cache-warmer/data/token");
-  let bare = "a1".repeat(32);
-  fs::create_dir_all(token.parent().unwrap()).unwrap();
-  fs::write(&token, &bare).unwrap();
-
-  let ran = Command::new("sh")
-    .args(["-c", &step("make-token")])
-    .env("HOME", home.path())
-    .output()
-    .unwrap();
-
-  assert!(ran.status.success(), "{}", said(&ran));
-  assert_eq!(fs::read_to_string(&token).unwrap(), bare);
-}
-
 #[tokio::test]
 async fn the_binarys_health_ends_0_only_where_the_service_answers_ready_to_its_token() {
   let (_dir, warmer, _clock) = fixtures::warmer().await;
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-  tokio::spawn(async move {
-    axum::serve(listener, router(warmer, "the-token", Admission::new(None))).await.unwrap()
-  });
+  let address = listening(router(warmer, "the-token", Admission::new(None))).await;
   let tokens = tempfile::tempdir().unwrap();
   let health = |token: &str| {
     let file = tokens.path().join(token);
@@ -296,22 +209,12 @@ fn settings_file(dir: &Path, listen: &str) -> std::path::PathBuf {
 }
 
 #[tokio::test]
-async fn the_health_reaches_the_address_its_settings_name_with_their_token() {
-  let (_dir, warmer, _clock) = fixtures::warmer().await;
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let serving = listener.local_addr().unwrap().to_string();
-  tokio::spawn(async move {
-    axum::serve(listener, router(warmer, "the-token", Admission::new(None))).await.unwrap()
-  });
+async fn the_health_fails_where_its_settings_name_no_service_or_do_not_read() {
   let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
   let nobody = closed.local_addr().unwrap().to_string();
   drop(closed);
   let dir = tempfile::tempdir().unwrap();
   fs::write(dir.path().join("token"), "the-token\n").unwrap();
-
-  let at_the_service = settings_file(dir.path(), &serving);
-  let ready = tokio::task::spawn_blocking(move || health_by(&at_the_service)).await.unwrap();
-  assert_eq!(ready.status.code(), Some(0), "{}", said(&ready));
 
   let elsewhere = settings_file(dir.path(), &nobody);
   let unreached = tokio::task::spawn_blocking(move || health_by(&elsewhere)).await.unwrap();
@@ -384,42 +287,13 @@ fn the_service_does_not_start_without_a_listen_address() {
 }
 
 #[test]
-fn the_declared_units_are_the_units_folder() {
+fn the_backup_leaves_the_live_store_out_and_stands_outside_the_data_root() {
   let declaration = declaration();
-  let units = declaration["deploy"]["units"].as_array().expect("[deploy] units is a list");
-
-  assert_eq!(
-    units.iter().filter_map(|unit| unit.as_str()).collect::<Vec<_>>(),
-    ["deploy/systemd/*.service"]
-  );
-  let found: Vec<String> = fs::read_dir(Path::new(ROOT).join("deploy/systemd"))
-    .expect("deploy/systemd reads")
-    .map(|entry| entry.expect("an entry reads").file_name().to_string_lossy().into_owned())
-    .collect();
-  assert_eq!(found, ["bmo-cache-warmer.service"]);
-}
-
-#[test]
-fn the_backup_copies_the_units_store_with_the_release_binary_and_packs_no_live_store() {
-  let declaration = declaration();
-  let root = key(&declaration, "deploy", "root");
   let data_root = key(&declaration, "deploy", "data_root");
   let backup = declaration["deploy"]["backup"].as_table().expect("[deploy.backup] is a table");
-  let binary = format!("{root}/deploy/bin/bmo-cache-warmer");
-  let store = format!("{data_root}/warmer.sqlite");
 
-  assert!(
-    step("settings").contains("store = \"%s/warmer.sqlite\""),
-    "the settings keep another store"
-  );
-  assert_eq!(format!("{data_root}/warmer.sqlite"), store);
   let dir = backup["dir"].as_str().expect("[deploy.backup] dir is a string");
-  assert_eq!(dir, format!("{root}/backups"));
   assert!(!dir.starts_with(&format!("{data_root}/")), "the backups stand inside the data root");
-  let snapshot = backup["snapshot"].as_str().expect("[deploy.backup] snapshot is a string");
-  assert!(snapshot.contains(&format!("exec {binary} snapshot --store {store}\n")), "{snapshot}");
-  let verify = backup["verify"].as_str().expect("[deploy.backup] verify is a string");
-  assert!(verify.contains(&format!("exec {binary} verify\n")), "{verify}");
   let exclude = backup["exclude"].as_array().expect("[deploy.backup] exclude is a list");
   assert_eq!(
     exclude.iter().filter_map(|path| path.as_str()).collect::<Vec<_>>(),

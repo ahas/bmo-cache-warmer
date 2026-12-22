@@ -2,7 +2,7 @@
 //! a loopback port over a store in a scratch directory, sent SIGTERM in the middle of a pass whose ping a
 //! stand-in consumer holds, and started again over the same store.
 
-use crate::fixtures::refuses;
+use crate::fixtures::{listening, refuses};
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -75,10 +75,8 @@ async fn consumer(next: Next) -> (Arc<Consumer>, String) {
     arrived: Notify::new(),
     release: Notify::new(),
   });
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let url = format!("http://{}/ping", listener.local_addr().expect("the port's address"));
   let app = Router::new().route("/ping", post(ping)).with_state(consumer.clone());
-  tokio::spawn(async move { axum::serve(listener, app).await.expect("the stand-in consumer serves") });
+  let url = format!("{}/ping", listening(app).await);
 
   (consumer, url)
 }

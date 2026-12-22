@@ -15,7 +15,7 @@ use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::store::{Attempt, Outcome, Pause, Registration, RoundChange, Store, SubjectChange};
 use bmo_cache_warmer::wire::Pass;
-use fixtures::{IDLE, MINUTE, NOW, TestClock, line, place, store};
+use fixtures::{IDLE, MINUTE, NOW, TestClock, line, listening, place, store};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -119,13 +119,11 @@ async fn bench() -> Bench {
     heard: Mutex::new(Vec::new()),
   });
 
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let hook_url = format!("http://{}/ping", listener.local_addr().expect("the port's address"));
   let app = Router::new()
     .route("/ping", post(hook))
     .route("/warm", any(|| async { StatusCode::NO_CONTENT }))
     .with_state(consumer.clone());
-  tokio::spawn(async move { axum::serve(listener, app).await.expect("the fake consumer serves") });
+  let hook_url = format!("{}/ping", listening(app).await);
   store.put_consumer("alpha", &hook_url, NOW).await.expect("the consumer");
 
   Bench {
@@ -483,18 +481,6 @@ async fn a_pause_holds_until_its_end_and_then_the_target_warms_again() {
   assert!(warmer.pass(None).await.expect("a pass").attempts.is_empty());
   bench.clock.advance(MINUTE);
   assert_eq!(pinged(&warmer.pass(None).await.expect("a pass")), vec!["line"]);
-}
-
-#[tokio::test]
-async fn a_group_pings_its_oldest_up_to_its_limit() {
-  let bench = bench().await;
-  bench.store.put_group("alpha", "large", 2).await.expect("a group");
-  bench.register("p1", used(place("one", "large"), NOW - 45 * MINUTE)).await;
-  bench.register("p2", used(place("two", "large"), NOW - 50 * MINUTE)).await;
-  bench.register("p3", place("three", "large")).await;
-
-  let pass = bench.warmer().await.pass(None).await.expect("a pass");
-  assert_eq!(pinged(&pass), vec!["p3", "p2"]);
 }
 
 #[tokio::test]

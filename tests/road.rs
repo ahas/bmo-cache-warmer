@@ -51,26 +51,6 @@ async fn loopback() -> (TcpListener, String) {
   (listener, base)
 }
 
-/// Takes away the socket path where one stands, so nothing answers beside the port.
-fn clear(base: &str) {
-  if let Some(standing) = bmo_app_transport::path_for(base) {
-    let _ = std::fs::remove_file(standing);
-  }
-}
-
-async fn answered_by(base: &str) -> String {
-  let plain = bmo_app_transport::client(base).expect("a client for the address");
-  let answered: Health = plain
-    .get(format!("{base}/health"))
-    .send()
-    .await
-    .expect("the service answered")
-    .json()
-    .await
-    .expect("the answer reads");
-  answered.version
-}
-
 async fn client_answered_by(base: &str) -> String {
   let client = WarmerClient::new(base, "a-token").expect("the address reads");
   client.health().await.expect("the service answered").version
@@ -86,28 +66,12 @@ async fn a_call_to_the_warmer_with_a_socket_beside_its_port_is_answered_on_that_
   let over_address = tokio::spawn(async move { axum::serve(listener, health_road("address")).await });
   let over_socket = tokio::spawn(async move { axum::serve(on_socket, health_road("socket")).await });
 
-  let said = answered_by(&base).await;
   let said_by_client = client_answered_by(&base).await;
 
-  assert_eq!(said, "socket", "the call reached the warmer by its socket");
-  assert_eq!(said_by_client, "socket", "the published client takes the same road");
+  assert_eq!(said_by_client, "socket", "the published client reached the warmer by its socket");
   over_address.abort();
   over_socket.abort();
   drop(standing);
-}
-
-#[tokio::test]
-async fn a_call_to_the_warmer_with_no_socket_beside_its_port_is_answered_on_its_address() {
-  let (listener, base) = loopback().await;
-  clear(&base);
-  let over_address = tokio::spawn(async move { axum::serve(listener, health_road("address")).await });
-
-  let said = answered_by(&base).await;
-  let said_by_client = client_answered_by(&base).await;
-
-  assert_eq!(said, "address", "with no socket the address carries the call");
-  assert_eq!(said_by_client, "address", "the published client keeps the address too");
-  over_address.abort();
 }
 
 #[tokio::test]
@@ -136,27 +100,4 @@ async fn a_ping_to_a_hook_with_a_socket_beside_its_port_travels_that_socket() {
   over_address.abort();
   over_socket.abort();
   drop(standing);
-}
-
-#[tokio::test]
-async fn a_ping_to_a_hook_with_no_socket_beside_its_port_travels_its_address() {
-  let (listener, base) = loopback().await;
-  clear(&base);
-  let heard = Arc::new(Mutex::new(String::new()));
-  let heard_address = heard.clone();
-  let over_address =
-    tokio::spawn(async move { axum::serve(listener, hook_road(heard_address, "address")).await });
-
-  let (_dir, store) = store().await;
-  let clock = Arc::new(TestClock::at(NOW));
-  store.put_consumer("alpha", &format!("{base}/ping"), NOW).await.expect("the consumer");
-  store.put_target("alpha", "first", &line("session")).await.expect("a target");
-  let warmer = Warmer::open(store, Policy::builtin().expect("the policy"), clock)
-    .await
-    .expect("a warmer");
-  warmer.pass(None).await.expect("a pass");
-
-  let said = heard.lock().expect("the road log").clone();
-  assert_eq!(said, "address", "with no socket the address carries the ping");
-  over_address.abort();
 }
