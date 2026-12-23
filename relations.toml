@@ -85,3 +85,23 @@ why = "The receiver's consumer registered before its owner was written has none,
 # no relation: the health command, which a deployment runs, reads the token file of the settings, a file only the account that runs the service reads; no call between two principals of the account service. The MCP server a harness runs asks under agency's key, judged by the lines for `service:agency`, and once more under that token where the key is refused.
 # no relation: another consumer registered before its owner was written has no owner, as registering it again writes none; a holder of the whole kind may still change it.
 # no relation: the warmer's standing line in every agent's brain is declared by the brain's holder verb at deploy, the brain's own.
+
+# What the core gives this service today, asked for by itself (bmo-app-sdk's docs/attach.md).
+
+[[relation]]
+subject = "service:cache-warmer"
+relation = "member"
+object = "web/account-service:root"
+why = "cache-warmer calls the account service under its own key"
+
+[[relation]]
+subject = "service:cache-warmer"
+relation = "editor"
+object = "receiver/hook:*"
+why = "The warmer's ping carries its key where it carried the receiver's token in the hook's address."
+
+[[relation]]
+subject = "service:cache-warmer"
+relation = "editor"
+object = "brain/declaration:*"
+why = "The cache-warmer unit declares and withdraws its own standing set in every agent's brain; a key stands for its own unit's set alone."

@@ -9,6 +9,7 @@ pub use bmo_cache_warmer_schedule as schedule;
 
 pub mod account_settings;
 pub mod admission;
+pub mod attach;
 pub mod client;
 pub mod clock;
 pub mod mcp;

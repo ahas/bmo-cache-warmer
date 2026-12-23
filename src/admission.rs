@@ -2,11 +2,14 @@
 //! takes, and the key of a unit, whose relation to the route's object the account service
 //! answers. The warmer's own key goes to a hook with each ping, so a hook knows the call is the warmer's.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::http::Method;
 use bmo_chain::{Chain, Designed, identity_key, read_designed};
+
+use crate::attach;
 use serde_json::json;
 
 use crate::settings::SettingsFile;
@@ -88,6 +91,21 @@ impl Account {
   /// The warmer's own key, read from the platform's data root.
   pub fn key(&self) -> Result<String, String> {
     identity_key(&self.data_root, NAMESPACE)
+  }
+
+  /// The attachment of a warmer listening at `listening`, stated in the background; a failure is returned once to
+  /// `said`.
+  pub fn attach_in_background(&self, listening: SocketAddr, said: impl Fn(String) + Send + 'static) {
+    let account = self.clone();
+    tokio::spawn(async move {
+      let stated = match account.key() {
+        Ok(key) => attach::announce(&account.address, &account.token, &key, listening, DECLARE_PAUSE).await,
+        Err(why) => Err(why),
+      };
+      if let Err(why) = stated {
+        said(format!("The attachment was not stated: {why}."));
+      }
+    });
   }
 
   /// The warmer's declaration made in the background: its key read, the relations sent as soon as the account

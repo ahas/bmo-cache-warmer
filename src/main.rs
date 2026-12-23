@@ -245,6 +245,7 @@ async fn serve(
   };
   if let Some(account) = &account {
     account.declare_in_background(|line| eprintln!("{line}"));
+    account.attach_in_background(listen, |line| eprintln!("{line}"));
   }
   let warmer = Arc::new(warmer);
   let drain = warmer.policy().drain();

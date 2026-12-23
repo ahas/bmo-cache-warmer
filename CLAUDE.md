@@ -34,7 +34,7 @@ These rules hold every change to this repository.
   check in `tests/` holds that it has none.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
   the base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and
-  `bmo-chain`, the account service's client: nothing
+  `bmo-chain`, the account service's client, and `bmo-app-attach`, which states the attachment: nothing
   else by path out of the repository and nothing by git. The testbed's `dependencies` check holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
   member.
