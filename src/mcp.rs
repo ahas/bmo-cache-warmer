@@ -4,14 +4,9 @@
 
 use std::sync::Arc;
 
+use bmo_app_mcp::{About, ClientFault, McpTool, Server};
 use futures_util::future::BoxFuture;
-use rmcp::model::{
-  CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
-  JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities, Tool,
-};
-use rmcp::service::RequestContext;
-use rmcp::{ErrorData, RoleServer, ServerHandler};
-use schemars::generate::{SchemaGenerator, SchemaSettings};
+use schemars::generate::{Contract, SchemaGenerator};
 use schemars::{JsonSchema, Schema};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -30,29 +25,16 @@ pub const ENTRY: &str = "A harness registers its long prefix as a target with wa
   used after each request with warmer_target_used, so the warmer pings it before the cache runs out.";
 
 /// What a tool's call came to short of the route's answer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ToolFailure {
-  /// The arguments are not the shape the tool takes.
-  Arguments(String),
-  /// The call reached no answer of the route's shape.
-  Client(ClientFailure),
-}
+pub type ToolFailure = bmo_app_mcp::ToolFailure<ClientFailure>;
 
-impl ToolFailure {
-  /// The failure as the tool error's content: the error shape the service answered with and its status, or the
-  /// sentence saying why nothing answered.
-  pub fn content(&self) -> Value {
+impl ClientFault for ClientFailure {
+  fn answered(&self) -> Option<(u16, Option<(Value, &str)>)> {
     match self {
-      Self::Arguments(why) => json!({ "code": "bad-request", "error": why }),
-      Self::Client(ClientFailure::Answered {
-        status,
-        answer: Some(answer),
-        ..
-      }) => json!({ "status": status, "code": answer.code, "error": answer.error }),
-      Self::Client(failure @ ClientFailure::Answered { status, .. }) => {
-        json!({ "status": status, "error": failure.to_string() })
+      Self::Answered { status, answer, .. } => {
+        let answer = answer.as_ref().map(|answer| (json!(answer.code), answer.error.as_str()));
+        Some((*status, answer))
       }
-      Self::Client(failure) => json!({ "error": failure.to_string() }),
+      _ => None,
     }
   }
 }
@@ -227,106 +209,42 @@ pub fn tools() -> Vec<WarmerTool> {
   ]
 }
 
-/// The generator every tool schema and the OpenAPI document are written with: JSON Schema 2020-12, read as a
-/// caller sends it, definitions kept at `definitions_path`.
-pub fn generator(definitions_path: &'static str) -> SchemaGenerator {
-  SchemaSettings::draft2020_12()
-    .for_deserialize()
-    .with(|settings| {
-      settings.definitions_path = definitions_path.into();
-      settings.meta_schema = None;
-    })
-    .into_generator()
+impl McpTool for WarmerTool {
+  type Client = WarmerClient;
+
+  fn name(&self) -> &'static str {
+    self.name
+  }
+
+  fn description(&self) -> &'static str {
+    self.description
+  }
+
+  fn input(&self, generator: &mut SchemaGenerator) -> Schema {
+    WarmerTool::input(self, generator)
+  }
+
+  fn output(&self, generator: &mut SchemaGenerator) -> Schema {
+    WarmerTool::output(self, generator)
+  }
+
+  async fn call(&self, client: &WarmerClient, arguments: Value) -> Result<Value, Value> {
+    WarmerTool::call(self, client, arguments).await.map_err(|failure| failure.content())
+  }
 }
 
 /// The server over the service the client reaches.
-pub struct WarmerServer {
-  client: WarmerClient,
-  tools: Arc<Vec<WarmerTool>>,
+pub fn server(client: WarmerClient) -> Server<WarmerTool> {
+  Server::new(about(), client, tools())
 }
 
-impl WarmerServer {
-  pub fn new(client: WarmerClient) -> Self {
-    Self {
-      client,
-      tools: Arc::new(tools()),
-    }
-  }
-
-  /// The tools as MCP lists them, each input and output a schema of its own with the definitions it uses inside.
-  pub fn listed(&self) -> Vec<Tool> {
-    self.tools.iter().map(listed).collect()
-  }
-}
-
-fn listed(tool: &WarmerTool) -> Tool {
-  let mut input_generator = generator("/$defs");
-  let input = tool.input(&mut input_generator);
-  let input_definitions = input_generator.take_definitions(true);
-  let mut output_generator = generator("/$defs");
-  let output = tool.output(&mut output_generator);
-  let output_definitions = output_generator.take_definitions(true);
-  let mut listed = Tool::new(tool.name, tool.description, standing_alone(input, &input_definitions));
-
-  listed.output_schema = Some(Arc::new(standing_alone(output, &output_definitions)));
-  listed
-}
-
-/// A schema made to stand on its own: an object at its root, with every definition it refers to beside it.
-fn standing_alone(schema: Schema, definitions: &Map<String, Value>) -> JsonObject {
-  let mut object = match schema.to_value() {
-    Value::Object(object) if object.contains_key("$ref") => {
-      let mut wrapped = Map::new();
-
-      wrapped.insert("allOf".into(), Value::Array(vec![Value::Object(object)]));
-      wrapped.insert("type".into(), "object".into());
-      wrapped
-    }
-    Value::Object(object) => object,
-    _ => Map::from_iter([("type".to_owned(), Value::from("object"))]),
-  };
-
-  if !definitions.is_empty() {
-    object.insert("$defs".into(), Value::Object(definitions.clone()));
-  }
-
-  object
-}
-
-impl ServerHandler for WarmerServer {
-  fn get_info(&self) -> InitializeResult {
-    let mut info = InitializeResult::new(ServerCapabilities::builder().enable_tools().build());
-    let mut server = Implementation::default();
-
-    server.name = "bmo-cache-warmer".to_owned();
-    server.version = crate::VERSION.to_owned();
-    info.server_info = server;
-    info.instructions = Some(ENTRY.to_owned());
-    info
-  }
-
-  async fn list_tools(
-    &self,
-    _: Option<PaginatedRequestParams>,
-    _: RequestContext<RoleServer>,
-  ) -> Result<ListToolsResult, ErrorData> {
-    Ok(ListToolsResult::with_all_items(self.listed()))
-  }
-
-  async fn call_tool(
-    &self,
-    request: CallToolRequestParams,
-    _: RequestContext<RoleServer>,
-  ) -> Result<CallToolResponse, ErrorData> {
-    let Some(tool) = self.tools.iter().find(|tool| tool.name == request.name) else {
-      return Err(ErrorData::invalid_params(format!("There is no tool {}.", request.name), None));
-    };
-    let arguments = Value::Object(request.arguments.unwrap_or_default());
-    let result = match tool.call(&self.client, arguments).await {
-      Ok(answer) => CallToolResult::structured(answer),
-      Err(failure) => CallToolResult::error(vec![ContentBlock::text(failure.content().to_string())]),
-    };
-
-    Ok(CallToolResponse::Complete(result))
+fn about() -> About {
+  About {
+    name: "bmo-cache-warmer",
+    version: crate::VERSION,
+    instructions: ENTRY,
+    input: || Contract::Deserialize,
+    output: || Contract::Deserialize,
+    missing: |name| format!("There is no tool {name}."),
   }
 }

@@ -34,7 +34,8 @@ These rules hold every change to this repository.
   check in `tests/` holds that it has none.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
   the base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and
-  `bmo-chain`, the account service's client, and `bmo-app-attach`, which states the attachment: nothing
+  `bmo-chain`, the account service's client, `bmo-app-attach`, which states the attachment, `bmo-app-mcp` and
+  `bmo-app-openapi`, the plugin's server and the API document's pieces, and `bmo-app-testing` in the tests: nothing
   else by path out of the repository and nothing by git. The testbed's `dependencies` check holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
   member.

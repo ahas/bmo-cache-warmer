@@ -26,6 +26,9 @@ autotests = false
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 # The client the service states its attachment through.
 bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
+# The harness plugin's server over the tool list, and the API document's pieces.
+bmo-app-mcp = { path = "../../base/app-sdk/crates/mcp" }
+bmo-app-openapi = { path = "../../base/app-sdk/crates/openapi" }
 # The road a call within one machine travels: the socket beside the port of the address it is given.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = ["serve"] }
 # The account service's client: the relations the warmer declares and the keys of the units that call it.
@@ -53,6 +56,8 @@ tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
 
 [dev-dependencies]
+# The road check the tests share.
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
 # The tests serve the router and a fake consumer on loopback, and drive the ticker on a paused clock.
 tempfile = "3.27.0"
 

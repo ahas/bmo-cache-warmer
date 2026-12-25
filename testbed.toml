@@ -13,7 +13,7 @@ korean_ledger = "korean-ledger.json"
 # The warmer names no unit in its code, but its pings reach the services that stand on this machine by the
 # base's road, and it declares its relations to the account service and asks it whom a key belongs to, so
 # bmo-app-transport and bmo-chain are its only dependencies out of the repository; it serves no screen.
-base_libraries = ["bmo-app-attach", "bmo-app-transport", "bmo-chain"]
+base_libraries = ["bmo-app-attach", "bmo-app-mcp", "bmo-app-openapi", "bmo-app-testing", "bmo-app-transport", "bmo-chain"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

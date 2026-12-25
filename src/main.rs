@@ -12,7 +12,6 @@ use bmo_cache_warmer::account_settings;
 use bmo_cache_warmer::admission::{Account, Admission, platform_data_root};
 use bmo_cache_warmer::client::WarmerClient;
 use bmo_cache_warmer::clock::SystemClock;
-use bmo_cache_warmer::mcp::WarmerServer;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::service::{self, Ended};
@@ -284,10 +283,12 @@ fn signals() -> Result<impl Stream<Item = ()>, String> {
 
 /// Serves the MCP server until its harness closes standard input.
 async fn mcp(reach: Reach) -> Result<(), String> {
-  let running =
-    rmcp::ServiceExt::serve(WarmerServer::new(harness_client(reach)?), rmcp::transport::stdio())
-      .await
-      .map_err(|why| format!("The MCP session did not start: {why}."))?;
+  let running = rmcp::ServiceExt::serve(
+    bmo_cache_warmer::mcp::server(harness_client(reach)?),
+    rmcp::transport::stdio(),
+  )
+  .await
+  .map_err(|why| format!("The MCP session did not start: {why}."))?;
 
   running
     .waiting()

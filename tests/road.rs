@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex};
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use bmo_app_testing::call_takes_the_socket;
 use bmo_cache_warmer::client::WarmerClient;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::wire::Health;
 use fixtures::{NOW, TestClock, line, store};
-use tokio::net::TcpListener;
 
 /// The warmer's road: a stand-in service answering the health route on one road and naming it by.
 fn health_road(said: &'static str) -> Router {
@@ -44,60 +44,34 @@ fn hook_road(heard: Arc<Mutex<String>>, said: &'static str) -> Router {
   )
 }
 
-/// A listener of its own on this machine's loopback, and where its address is called.
-async fn loopback() -> (TcpListener, String) {
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let base = format!("http://{}", listener.local_addr().expect("the port's address"));
-  (listener, base)
-}
+async fn client_answered_by(base: String) -> Vec<String> {
+  let client = WarmerClient::new(&base, "a-token").expect("the address reads");
 
-async fn client_answered_by(base: &str) -> String {
-  let client = WarmerClient::new(base, "a-token").expect("the address reads");
-  client.health().await.expect("the service answered").version
+  vec![client.health().await.expect("the service answered").version]
 }
 
 #[tokio::test]
 async fn a_call_to_the_warmer_with_a_socket_beside_its_port_is_answered_on_that_socket() {
-  let (listener, base) = loopback().await;
-  // The road is answered by the listener, the path kept by its standing: the test serves on the
-  // one and clears the other when its own assertions have run.
-  let sockets = bmo_app_transport::beside(&listener);
-  let (on_socket, standing) = sockets.into_iter().next().expect("the socket beside the port").into_parts();
-  let over_address = tokio::spawn(async move { axum::serve(listener, health_road("address")).await });
-  let over_socket = tokio::spawn(async move { axum::serve(on_socket, health_road("socket")).await });
-
-  let said_by_client = client_answered_by(&base).await;
-
-  assert_eq!(said_by_client, "socket", "the published client reached the warmer by its socket");
-  over_address.abort();
-  over_socket.abort();
-  drop(standing);
+  call_takes_the_socket(health_road, client_answered_by).await;
 }
 
 #[tokio::test]
 async fn a_ping_to_a_hook_with_a_socket_beside_its_port_travels_that_socket() {
-  let (listener, base) = loopback().await;
   let heard = Arc::new(Mutex::new(String::new()));
-  let sockets = bmo_app_transport::beside(&listener);
-  let (on_socket, standing) = sockets.into_iter().next().expect("the socket beside the port").into_parts();
-  let (heard_address, heard_socket) = (heard.clone(), heard.clone());
-  let over_address =
-    tokio::spawn(async move { axum::serve(listener, hook_road(heard_address, "address")).await });
-  let over_socket =
-    tokio::spawn(async move { axum::serve(on_socket, hook_road(heard_socket, "socket")).await });
+  let router = |said| hook_road(heard.clone(), said);
+  let seen = heard.clone();
 
-  let (_dir, store) = store().await;
-  let clock = Arc::new(TestClock::at(NOW));
-  store.put_consumer("alpha", &format!("{base}/ping"), NOW).await.expect("the consumer");
-  store.put_target("alpha", "first", &line("session")).await.expect("a target");
-  let warmer = Warmer::open(store, Policy::builtin().expect("the policy"), clock)
-    .await
-    .expect("a warmer");
-  warmer.pass(None).await.expect("a pass");
+  call_takes_the_socket(router, |base| async move {
+    let (_dir, store) = store().await;
+    let clock = Arc::new(TestClock::at(NOW));
+    store.put_consumer("alpha", &format!("{base}/ping"), NOW).await.expect("the consumer");
+    store.put_target("alpha", "first", &line("session")).await.expect("a target");
+    let warmer = Warmer::open(store, Policy::builtin().expect("the policy"), clock)
+      .await
+      .expect("a warmer");
+    warmer.pass(None).await.expect("a pass");
 
-  let said = heard.lock().expect("the road log").clone();
-  assert_eq!(said, "socket", "the ping reached the hook by its socket");
-  over_address.abort();
-  over_socket.abort();
-  drop(standing);
+    vec![seen.lock().expect("the road log").clone()]
+  })
+  .await;
 }

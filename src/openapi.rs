@@ -3,11 +3,13 @@
 //! and answer, the events, the target-ping hook, and the harness plugin's tools from the table the MCP server
 //! lists. The repository keeps it as `docs/openapi.json`, and a test holds the kept document to this one.
 
+use bmo_app_openapi::{generator as schema_generator, optional_query};
 use schemars::JsonSchema;
+use schemars::generate::Contract;
 use schemars::generate::SchemaGenerator;
 use serde_json::{Map, Value, json};
 
-use crate::mcp::{ENTRY, MCP, PLUGIN, generator, tools};
+use crate::mcp::{ENTRY, MCP, PLUGIN, tools};
 use crate::wire::{
   Consumer, ConsumerBody, Event, EventQuery, Group, GroupBody, Health, ListQuery, Page, Pass, PassBody,
   PingAnswer, Round, RoundPatch, Subject, SubjectPatch, Target, TargetBody, TargetPing, TargetQuery,
@@ -136,27 +138,6 @@ fn target_key() -> Value {
   key("targetName", "The target's name under its consumer, percent-encoded.")
 }
 
-/// The query parameters of a query type, each property one parameter.
-fn query<Query: JsonSchema>(generator: &mut SchemaGenerator) -> Vec<Value> {
-  let schema = Query::json_schema(generator).to_value();
-  let Some(properties) = schema["properties"].as_object() else {
-    return Vec::new();
-  };
-
-  properties
-    .iter()
-    .map(|(name, property)| {
-      let mut parameter = json!({ "name": name, "in": "query", "required": false, "schema": property });
-
-      if let Some(description) = property.get("description") {
-        parameter["description"] = description.clone();
-      }
-
-      parameter
-    })
-    .collect()
-}
-
 fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
   let page_of_events = json!({
     "text/event-stream": { "schema": { "type": "string", "description": "Server-sent events, each an event." } },
@@ -179,7 +160,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       path: "/events",
       id: "listEvents",
       summary: "The service's one event stream (SSE), or a page of it with Accept: application/json.",
-      parameters: query::<EventQuery>(generator),
+      parameters: optional_query::<EventQuery>(generator),
       body: None,
       answer: (200, Some(page_of_events)),
       codes: vec!["gone"],
@@ -189,7 +170,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       path: "/consumers",
       id: "listConsumers",
       summary: "Every consumer.",
-      parameters: query::<ListQuery>(generator),
+      parameters: optional_query::<ListQuery>(generator),
       body: None,
       answer: (200, Some(json_of::<Page<Consumer>>(generator))),
       codes: Vec::new(),
@@ -235,7 +216,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       path: "/targets",
       id: "listTargets",
       summary: "Every target and when it is pinged next.",
-      parameters: query::<TargetQuery>(generator),
+      parameters: optional_query::<TargetQuery>(generator),
       body: None,
       answer: (200, Some(json_of::<Page<Target>>(generator))),
       codes: Vec::new(),
@@ -275,7 +256,7 @@ fn routes(generator: &mut SchemaGenerator) -> Vec<Route> {
       path: "/consumers/{consumerName}/subjects",
       id: "listSubjects",
       summary: "A consumer's subjects and whether each is on.",
-      parameters: [vec![consumer_key()], query::<ListQuery>(generator)].concat(),
+      parameters: [vec![consumer_key()], optional_query::<ListQuery>(generator)].concat(),
       body: None,
       answer: (200, Some(json_of::<Page<Subject>>(generator))),
       codes: vec!["not-found"],
@@ -344,7 +325,7 @@ fn webhooks(generator: &mut SchemaGenerator) -> Value {
 
 /// The OpenAPI document.
 pub fn openapi() -> Value {
-  let mut generator = generator(SCHEMAS);
+  let mut generator = schema_generator(SCHEMAS, Contract::Deserialize);
   let mut paths = Map::new();
 
   for route in routes(&mut generator) {
