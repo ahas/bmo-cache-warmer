@@ -154,3 +154,15 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 
 # the release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md)
 [artifact]
+
+# The lines an earlier install wrote into the console's environment, which finds this service by its attachment:
+# taken out once the service answers.
+[[deploy.step]]
+id = "retired-console-lines"
+phase = "after-health"
+command = '''
+set -eu
+console="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/web-console.env"
+[ -f "$console" ] || exit 0
+sed -i --follow-symlinks -e '/^CACHE_WARMER_ADDRESS=/d' -e '/^CACHE_WARMER_TOKEN=/d' "$console"
+'''

@@ -35,15 +35,3 @@ account_url = "{{value.web.address}}"
 account_token_file = "{{data_root}}/env/web.token"
 platform_data_root = "{{data_root}}"
 """
-
-# The console reaches the warmer's keepalive view with the token its deployment mints, so these lines wait until
-# that token stands.
-[[line]]
-file = "env/web-console.env"
-key = "CACHE_WARMER_ADDRESS"
-value = "http://127.0.0.1:{{port.cache-warmer.server}}"
-
-[[line]]
-file = "env/web-console.env"
-key = "CACHE_WARMER_TOKEN"
-value = "{{file.prefix:bmo-cache-warmer/data/token}}"
