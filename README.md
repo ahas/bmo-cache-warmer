@@ -8,15 +8,14 @@ warmer keeps registered prefixes warm without knowing what they are: a consumer 
 with the clocks it runs on, records every use, and serves a target-ping hook; the warmer runs the pass,
 judges which targets are due, asks their consumers to ping them, holds the switches and keeps the
 record of every ping. Beyond those pings it calls only the account service, where the settings name one. Beside the service it publishes its client, its
-OpenAPI document, the harness plugin (an MCP server and a skill) and the schedule rule as a crate
-with no dependency.
+OpenAPI document and the harness plugin (an MCP server and a skill). The schedule rule it judges by is the
+base library `bmo-app-keepalive`.
 
 ## Layout
 
 | Folder | Holds |
 |---|---|
 | `src/` | The service package: the service, its client, OpenAPI document and MCP server, and the binary |
-| `schedule/` | The schedule crate: the due rule and the plan, with its own tests |
 | `examples/` | The program that prints the OpenAPI document the repository keeps |
 | `plugin/` | The harness plugin's skill |
 | `policy/` | The warmer's own fixed numbers, as a TOML file built into the binary |

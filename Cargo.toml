@@ -1,22 +1,12 @@
-# The workspace: the service package at the root, which Cargo takes as a member of its own workspace, and the
-# schedule crate in `schedule/`, one version for both.
-[workspace]
-members = ["schedule"]
-
-[workspace.package]
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-
 # The service package: the service with its client, its OpenAPI document and the harness plugin's MCP
 # server, and the one binary that serves, answers the plugin and takes snapshots. The repository checks and
 # the service's tests live in `tests/`.
 [package]
 name = "bmo-cache-warmer"
 description = "A keepalive scheduler: keeps registered prompt-cache prefixes warm by asking their consumers to ping them."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
 publish = false
 # One test target, the harness at tests/main.rs (bmo-chat's docs/conventions.md, 「Rust builds」).
 autotests = false
@@ -34,7 +24,7 @@ bmo-app-transport = { path = "../../base/app-sdk/crates/transport", features = [
 # The account service's client: the relations the warmer declares and the keys of the units that call it.
 bmo-chain = { path = "../../base/chat/chain" }
 # The schedule rule, re-exported as `schedule`.
-bmo-cache-warmer-schedule = { path = "schedule" }
+bmo-app-keepalive = { path = "../../base/app-sdk/crates/keepalive" }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 # The event stream's body.
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }

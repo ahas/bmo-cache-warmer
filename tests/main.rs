@@ -4,7 +4,6 @@
 mod fixtures;
 
 mod admission;
-mod dependencies;
 mod deploy;
 mod mcp;
 mod openapi;

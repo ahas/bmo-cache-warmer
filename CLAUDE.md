@@ -28,13 +28,11 @@ These rules hold every change to this repository.
 - **It is an upstream.** A harness can take it as its first entry point through its MCP server, with no
   other unit running; its API names nothing only one caller uses. It publishes its client and its
   harness plugin from this repository, both built on the one OpenAPI document `docs/openapi.json`.
-- **The schedule rule is this repository's.** The due rule and the plan are the crate
-  `bmo-cache-warmer-schedule` in `schedule/`, which has no dependency of any kind so that another
-  repository may take it alone; the service re-exports it as its `schedule` module. The dependency
-  check in `tests/` holds that it has none.
+- **The schedule rule is the base's.** The due rule and the plan are bmo-app-sdk's `bmo-app-keepalive`
+  (its `docs/keepalive.md`); the service re-exports it as its `schedule` module.
 - **Dependencies:** crates from the registry pinned in the manifest, and among other repositories only
   the base libraries `bmo-app-transport`, whose road reaches a same-host service by its socket, and
-  `bmo-chain`, the account service's client, `bmo-app-attach`, which states the attachment, `bmo-app-mcp` and
+  `bmo-chain`, the account service's client, `bmo-app-attach`, which states the attachment, `bmo-app-keepalive`, the schedule rule, `bmo-app-mcp` and
   `bmo-app-openapi`, the plugin's server and the API document's pieces, and `bmo-app-testing` in the tests: nothing
   else by path out of the repository and nothing by git. The testbed's `dependencies` check holds this.
 - **No lookup table standing in for polymorphism.** A value that differs per member belongs to that
@@ -55,11 +53,10 @@ These rules hold every change to this repository.
 
 ## Layout
 
-- One Cargo workspace at the root, made of the service package at the root and the schedule crate in
-  `schedule/`, each member inheriting the workspace's one placeholder version; no other build tool's manifest, and
-  no directory named after its parent. The testbed's `layout` check holds that every manifest is a member
-  of the workspace; review holds the rest.
-- Each package's tests live in its own `tests/`, never beside the code they test.
+- One Cargo package at the root, at a placeholder version; no other build tool's manifest, and no directory
+  named after its parent. The testbed's `layout` check holds the manifest where it stands; review holds the
+  rest.
+- The package's tests live in `tests/`, never beside the code they test.
 
 ## The stages of a change
 

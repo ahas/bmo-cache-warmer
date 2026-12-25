@@ -2,10 +2,10 @@
 //! clocks each runs on, record every use, and serve a target-ping hook; the warmer runs the pass, judges
 //! which targets are due, holds the switches and keeps the record of every ping (`docs/api.md`,
 //! `docs/warming.md`, `docs/store.md`). Beside the service stand its client, its OpenAPI document and the
-//! harness plugin's MCP server. The schedule rule is the crate `bmo-cache-warmer-schedule`, re-exported
-//! here as `schedule`.
+//! harness plugin's MCP server. The schedule rule is the base library `bmo-app-keepalive`,
+//! re-exported here as `schedule`.
 
-pub use bmo_cache_warmer_schedule as schedule;
+pub use bmo_app_keepalive as schedule;
 
 pub mod account_settings;
 pub mod admission;

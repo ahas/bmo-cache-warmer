@@ -1,8 +1,8 @@
 # Boundary API
 
 Every interface by which cache-warmer meets anything outside its own process: the HTTP routes it
-serves, the event stream, the target-ping hook a consumer serves, the client, the schedule crate and
-the harness plugin it publishes, and the commands of its one binary. Other services match against
+serves, the event stream, the target-ping hook a consumer serves, the client and the harness plugin it
+publishes, the schedule crate it judges by, and the commands of its one binary. Other services match against
 this document and `docs/openapi.json`; the code is one realisation of them. How a pass runs and when
 a target is due is `docs/warming.md`; what the store keeps is `docs/store.md`.
 
@@ -387,12 +387,10 @@ pass asked for included; it ends short of one only where the connection is refus
 
 ## The schedule crate
 
-The crate `bmo-cache-warmer-schedule`, in `schedule/`, is the schedule rule as a library of its own:
-when a target is due, in what order a pass pings its targets, the switches as values and the reason
-cut (`docs/warming.md`). It has no dependency of any kind, reads no clock, store or policy, and judges
-only from what it is handed, `now` included. A consumer that takes it builds the rule alone, so none
-of the service's dependencies or their features reaches that consumer's build. The service package
-depends on it and re-exports it as `schedule`, so `bmo_cache_warmer::schedule` names the same items.
+The schedule rule is the crate `bmo-app-keepalive` of the base library bmo-app-sdk (its
+`docs/keepalive.md`): when a target is due, in what order a pass pings its targets, the switches as values
+and the reason cut (`docs/warming.md`). The service package depends on it and re-exports it as `schedule`,
+so `bmo_cache_warmer::schedule` names the same items.
 
 ## The harness plugin
 
