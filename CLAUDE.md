@@ -60,10 +60,10 @@ These rules hold every change to this repository.
 
 ## The stages of a change
 
-1. **Writing:** the only check is `cargo check --workspace --all-targets`.
+1. **Writing:** the only check is `cargo check --all-targets`.
 2. **Review:** read the whole diff against the document governing it, then `cargo fmt --all --check`
-   and `cargo clippy --workspace --all-targets -- -D warnings`.
-3. **Verification:** the test targets touched, then `cargo test --workspace` once, output written to a
+   and `cargo clippy --all-targets -- -D warnings`.
+3. **Verification:** the test targets touched, then `cargo test` once, output written to a
    file and the file read.
 
 A change is not done before stage 3 has passed.

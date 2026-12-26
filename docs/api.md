@@ -16,10 +16,10 @@ registered, with its pings, and the account service where the settings name one 
 
 The version is the set's (bmo-chat's `docs/conventions.md`, 「Versions」): a release tags the commit
 `v<version>` and makes no commit, and a build reads its version off the tag, which the testbed hands it as
-`BMO_VERSION`. The health route, the MCP server and the command's `--version` answer it. The workspace's
-version in the root `Cargo.toml`, which every member package inherits, and the OpenAPI document's
-`info.version` are a placeholder that never moves. This document and `docs/openapi.json` change in the same
-commit as the boundary they state, and no change moves a version.
+`BMO_VERSION`. The health route, the MCP server and the command's `--version` answer it. The version in
+the root `Cargo.toml` and the OpenAPI document's `info.version` are a placeholder that never moves. This
+document and `docs/openapi.json` change in the same commit as the boundary they state, and no change moves a
+version.
 
 - **Toward the next release,** a change to a contract an existing caller reads counts as a major step, an
   addition as a minor one, anything else as a patch.

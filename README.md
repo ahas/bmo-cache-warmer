@@ -23,7 +23,7 @@ base library `bmo-app-keepalive`.
 | `deploy/` | The service's systemd user unit, which a deployment links from the deploy tree, and its standing line in agents' brains, `brain-holder.toml` |
 | `docs/` | The canonical statements of what the service does, and its OpenAPI document |
 
-At the root stand the workspace's Cargo manifest, which is also the service package's,
+At the root stand the service package's Cargo manifest,
 `testbed.toml` with its Korean ledger, `install.toml`, `relations.toml`, `rustfmt.toml`, `CLAUDE.md` and the MIT licence in `LICENSE`.
 
 ## Documents
@@ -38,16 +38,16 @@ At the root stand the workspace's Cargo manifest, which is also the service pack
 
 ## Version
 
-- **The version is the set's,** read off the git tag when a build is made; the workspace's version, which
-  every member package inherits, is a placeholder that never moves.
+- **The version is the set's,** read off the git tag when a build is made; the package's version is a
+  placeholder that never moves.
 - **How it is read and answered** is stated in `docs/api.md`, 「Versioning」.
 
 ## Commands
 
 ```sh
-cargo check --workspace --all-targets
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo check --all-targets
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 cargo run --example openapi > docs/openapi.json
 ```
