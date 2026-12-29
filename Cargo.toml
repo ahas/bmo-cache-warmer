@@ -29,7 +29,7 @@ clap = { version = "4.6.7", features = ["derive", "env"] }
 # The event stream's body.
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 # The pings to consumers' hooks and the client's calls to the service.
-reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
+reqwest = { version = "0.13.5", features = ["form", "json", "query", "stream"] }
 # The harness plugin's MCP server.
 rmcp = { version = "3.5.0", default-features = false, features = ["server", "transport-io"] }
 # The JSON Schemas of the bodies, the tools' inputs and outputs and the OpenAPI document.
@@ -42,8 +42,8 @@ serde_json = { version = "1.0.138", features = ["preserve_order"] }
 sha2 = "0.10.9"
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 thiserror = "2.0.21"
-tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
-toml = { version = "0.8.23", default-features = false, features = ["parse"] }
+tokio = { version = "1.54.1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
+toml = "1.2.3"
 
 [dev-dependencies]
 # The road check and the held ports the tests share.
