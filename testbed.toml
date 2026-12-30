@@ -6,7 +6,7 @@ name = "bmo-cache-warmer"
 languages = ["cargo"]
 
 [check]
-quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data"]
+quick = ["layout", "dependencies", "korean", "cargo-profile", "shared-versions", "personal-data", "tailored"]
 # The ledger allows the lines of another script a file may hold: no file holds any.
 korean_ledger = "korean-ledger.json"
 # The warmer names no unit in its code, but its pings reach the services that stand on this machine by the
