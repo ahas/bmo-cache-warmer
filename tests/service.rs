@@ -10,6 +10,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode as Status;
 use axum::routing::post;
+use bmo_app_testing::HeldPort;
 use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::service::{Ended, serve};
@@ -63,8 +64,9 @@ async fn running(hook_url: &str, drain: Duration) -> Running {
   for (target, subject) in [("first", "a"), ("second", "b")] {
     warmer.store().put_target("alpha", target, &line(subject)).await.expect("a target");
   }
-  let listener = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-  let address = listener.local_addr().expect("the port's address");
+  let held = HeldPort::take();
+  let listener = TcpListener::bind(held.address()).await.expect("a loopback port");
+  let address = held.address();
   let (signal, signalled) = oneshot::channel();
   let served = tokio::spawn({
     let warmer = warmer.clone();

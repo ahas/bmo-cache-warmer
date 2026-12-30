@@ -5,10 +5,12 @@
 use crate::fixtures;
 
 use std::io::{BufRead, BufReader, Write};
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use bmo_app_testing::HeldPort;
 use bmo_cache_warmer::admission::{Account, Admission};
 use bmo_cache_warmer::client::{ClientFailure, WarmerClient};
 use bmo_cache_warmer::mcp::{ToolFailure, tools};
@@ -104,9 +106,7 @@ async fn a_refusal_and_arguments_out_of_shape_come_back_as_tool_errors() {
 
 #[tokio::test]
 async fn a_service_nobody_listens_on_is_an_error_with_no_code() {
-  let closed = std::net::TcpListener::bind("[::1]:0").unwrap();
-  let address = format!("http://{}", closed.local_addr().unwrap());
-  drop(closed);
+  let address = HeldPort::take_at(Ipv6Addr::LOCALHOST).url();
   let client = WarmerClient::new(&address, TOKEN).unwrap();
   let failure = tools()[5].call(&client, json!({})).await.expect_err("nothing answers");
 

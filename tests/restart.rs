@@ -14,11 +14,11 @@ use axum::extract::State;
 use axum::http::StatusCode as Status;
 use axum::routing::post;
 use axum::{Json, Router};
+use bmo_app_testing::HeldPort;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::AsyncReadExt;
-use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -93,9 +93,7 @@ impl Place {
   async fn new() -> Self {
     let dir = tempfile::tempdir().expect("a scratch directory");
     std::fs::write(dir.path().join("token"), TOKEN).expect("the token file");
-    let free = TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
-    let address = free.local_addr().expect("the port's address");
-    drop(free);
+    let address = HeldPort::take().address();
 
     Self {
       dir,

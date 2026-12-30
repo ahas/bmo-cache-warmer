@@ -4,6 +4,7 @@
 use crate::fixtures;
 
 use std::collections::HashMap;
+use std::net::Ipv6Addr;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
@@ -11,6 +12,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, post};
 use axum::{Json, Router};
+use bmo_app_testing::HeldPort;
 use bmo_cache_warmer::pass::Warmer;
 use bmo_cache_warmer::policy::Policy;
 use bmo_cache_warmer::store::{Attempt, Outcome, Pause, Registration, RoundChange, Store, SubjectChange};
@@ -18,7 +20,6 @@ use bmo_cache_warmer::wire::Pass;
 use fixtures::{IDLE, MINUTE, NOW, TestClock, line, listening, place, store};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -357,9 +358,7 @@ async fn a_hook_that_answers_wrongly_is_recorded_as_failed_with_the_warmers_code
 #[tokio::test]
 async fn a_hook_nobody_listens_on_is_unreachable() {
   let bench = bench().await;
-  let closed = TcpListener::bind("[::1]:0").await.expect("a loopback port");
-  let hook_url = format!("http://{}/ping", closed.local_addr().expect("the port's address"));
-  drop(closed);
+  let hook_url = format!("{}/ping", HeldPort::take_at(Ipv6Addr::LOCALHOST).url());
   bench.store.put_consumer("gone", &hook_url, NOW).await.expect("a consumer");
   bench.store.put_target("gone", "line", &line("session")).await.expect("a target");
 

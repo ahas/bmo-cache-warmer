@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use bmo_app_testing::HeldPort;
 use bmo_cache_warmer::admission::Admission;
 use bmo_cache_warmer::routes::router;
 use bmo_cache_warmer::settings::SettingsFile;
@@ -210,9 +211,7 @@ fn settings_file(dir: &Path, listen: &str) -> std::path::PathBuf {
 
 #[tokio::test]
 async fn the_health_fails_where_its_settings_name_no_service_or_do_not_read() {
-  let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-  let nobody = closed.local_addr().unwrap().to_string();
-  drop(closed);
+  let nobody = HeldPort::take().address().to_string();
   let dir = tempfile::tempdir().unwrap();
   fs::write(dir.path().join("token"), "the-token\n").unwrap();
 
@@ -231,9 +230,7 @@ async fn the_health_fails_where_its_settings_name_no_service_or_do_not_read() {
 async fn the_service_listens_where_its_settings_say_and_its_health_finds_it_there() {
   let dir = tempfile::tempdir().unwrap();
   fs::write(dir.path().join("token"), "the-token\n").unwrap();
-  let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-  let listen = free.local_addr().unwrap().to_string();
-  drop(free);
+  let listen = HeldPort::take().address().to_string();
   let settings = settings_file(dir.path(), &listen);
   let mut service = tokio::process::Command::new(env!("CARGO_BIN_EXE_bmo-cache-warmer"))
     .env("CACHE_WARMER_SETTINGS", &settings)
